@@ -1,0 +1,14 @@
+{
+  "name": "Learnii — ภาษาอังกฤษเพื่อการทำงาน",
+  "short_name": "Learnii",
+  "description": "เรียนภาษาอังกฤษเพื่อสื่อสารในที่ทำงาน",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EEF1EE",
+  "theme_color": "#0E7A6E",
+  "lang": "th",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
