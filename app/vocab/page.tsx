@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { VOCAB } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { speak } from "@/lib/speech";
 import PageHeader from "@/components/PageHeader";
+import { ChevronRight } from "@/components/icons";
 
 type Mode = "due" | "all";
 
@@ -40,6 +42,17 @@ export default function VocabPage() {
   return (
     <>
       <PageHeader title="คลังศัพท์ธุรกิจ" subtitle="ระบบทบทวนซ้ำ (spaced repetition) จำได้ยาวนาน" />
+
+      <Link href="/vocab/quiz" className="card continue transition" style={{ marginTop: 4, textDecoration: "none", color: "#fff", background: "linear-gradient(135deg,var(--brand-deep),var(--brand))", border: "none" }}>
+        <div className="ic" style={{ width: 52, height: 52, borderRadius: 14, display: "grid", placeItems: "center", fontSize: 26, flex: "none", background: "rgba(255,255,255,.16)" }}>🎮</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>เกมทายคำศัพท์</div>
+          <div style={{ fontSize: 12.5, opacity: 0.9 }}>ตอบถูกสะสมคะแนน ตอบผิดจบเกม!</div>
+        </div>
+        <ChevronRight width={20} height={20} style={{ flex: "none", opacity: 0.9 }} />
+      </Link>
+
+      <div className="section-h" style={{ marginBottom: 6 }}><h2>ทบทวนด้วยแฟลชการ์ด</h2></div>
       <div className="seg">
         <button className={mode === "due" ? "on" : ""} onClick={() => { setMode("due"); setIdx(0); setFlipped(false); }}>
           ถึงรอบทบทวน
