@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MASTERED_BOX, useStore } from "@/lib/store";
+import { TONE_NAMES } from "@/lib/pinyin";
+import { charTones, relatedWords, sentencesWith, type Word } from "@/lib/words";
+import { cx } from "@/lib/utils";
+import { Hanzi, Pinyin } from "./Hanzi";
+import { Icon } from "./icons";
+import { SpeakButton } from "./SpeakButton";
+import { StrokeChar } from "./StrokeOrder";
+
+export function WordSheet({ word, onClose }: { word: Word | null; onClose: () => void }) {
+  const [current, setCurrent] = useState<Word | null>(word);
+  const { state, toggleNotebook, inNotebook, addRecent } = useStore();
+
+  useEffect(() => setCurrent(word), [word]);
+  useEffect(() => {
+    if (current) addRecent(current.hanzi);
+  }, [current, addRecent]);
+  useEffect(() => {
+    if (!word) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [word, onClose]);
+
+  if (!word || !current) return null;
+  const w = current;
+  const saved = inNotebook(w.hanzi);
+  const stat = state.words[w.hanzi];
+  const examples = sentencesWith(w.hanzi).slice(0, 4);
+  const related = relatedWords(w);
+  const chars = Array.from(new Set(w.hanzi.split("")));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose} role="dialog" aria-modal="true" aria-label={`คำว่า ${w.hanzi}`}>
+      <div
+        className="animate-rise max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-paper pb-8"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-paper/95 px-4 pb-2 pt-3 backdrop-blur">
+          <span className="rounded-full bg-gold-tint px-2.5 py-1 text-xs font-semibold text-gold">HSK {w.level}</span>
+          <div className="mx-auto h-1.5 w-10 rounded-full bg-line" />
+          <button onClick={onClose} aria-label="ปิด" className="rounded-full p-2 text-ink-soft hover:bg-surface-2">
+            <Icon name="x" />
+          </button>
+        </div>
+
+        <section className="px-5 pt-2 text-center">
+          <Hanzi word={w} pinyin={false} serif className="text-7xl leading-none" />
+          <div className="mt-3 flex items-center justify-center gap-3">
+            <Pinyin word={w} className="text-2xl" />
+            <SpeakButton text={w.hanzi} />
+          </div>
+          <p className="mt-3 text-lg font-semibold">{w.meaning}</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <button onClick={() => toggleNotebook(w.hanzi)} className={cx("btn py-2 text-sm", saved ? "bg-brand text-white" : "border border-line bg-surface")}>
+              <Icon name="bookmark" size={18} />
+              {saved ? "อยู่ในสมุดคำแล้ว" : "เพิ่มลงสมุดคำ"}
+            </button>
+          </div>
+          {stat && (
+            <p className="mt-3 text-xs text-ink-faint">
+              ตอบถูก {stat.right} · ผิด {stat.wrong} ·{" "}
+              {stat.box >= MASTERED_BOX ? "จำได้แล้ว ✓" : `ระดับความจำ ${stat.box}/${MASTERED_BOX}`}
+            </p>
+          )}
+        </section>
+
+        <section className="mt-6 px-4">
+          <h3 className="mb-2 text-sm font-semibold text-ink-soft">เสียงวรรณยุกต์</h3>
+          <div className="flex flex-wrap gap-2">
+            {charTones(w).map((p, i) => (
+              <div key={i} className="card flex items-center gap-2 px-3 py-2">
+                <span className="font-han text-2xl" style={{ color: `var(--tone-${p.tone})` }}>
+                  {p.char}
+                </span>
+                <span className="text-sm">
+                  <span className="font-semibold" style={{ color: `var(--tone-${p.tone})` }}>
+                    {p.syllable}
+                  </span>
+                  <span className="block text-xs text-ink-faint">{p.syllable === "r" ? "เสียงม้วนลิ้น (儿化)" : TONE_NAMES[p.tone]}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-6 px-4">
+          <h3 className="mb-2 text-sm font-semibold text-ink-soft">ลำดับการเขียน (แตะเพื่อเล่นซ้ำ)</h3>
+          <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+            {chars.map((c) => (
+              <StrokeChar key={w.hanzi + c} char={c} size={chars.length > 2 ? 104 : 128} />
+            ))}
+          </div>
+        </section>
+
+        {examples.length > 0 && (
+          <section className="mt-6 px-4">
+            <h3 className="mb-2 text-sm font-semibold text-ink-soft">ตัวอย่างประโยค</h3>
+            <ul className="space-y-2">
+              {examples.map((s) => (
+                <li key={s.id} className="card flex items-start gap-3 p-3">
+                  <div className="flex-1">
+                    <p className="font-han text-lg" lang="zh-CN">
+                      {s.tokens.map((t, i) => (
+                        <span key={i} className={t === w.hanzi || (w.hanzi.length > 1 && t.includes(w.hanzi)) ? "font-bold text-brand" : undefined}>
+                          {t}
+                        </span>
+                      ))}
+                    </p>
+                    <p className="text-sm text-ink-soft">{s.pinyin}</p>
+                    <p className="text-sm">{s.meaning}</p>
+                  </div>
+                  <SpeakButton text={s.text} size="sm" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {related.length > 0 && (
+          <section className="mt-6 px-4">
+            <h3 className="mb-2 text-sm font-semibold text-ink-soft">คำที่มีตัวอักษรเดียวกัน</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {related.map((r) => (
+                <button key={r.hanzi} onClick={() => setCurrent(r)} className="card px-3 py-2 text-left hover:bg-surface-2">
+                  <span className="font-han text-lg">{r.hanzi}</span> <span className="text-xs text-ink-soft">{r.pinyin}</span>
+                  <span className="block truncate text-xs text-ink-faint">{r.meaning}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

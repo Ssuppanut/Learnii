@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0A5A50"/>
-  <path d="M150 360V150a12 12 0 0 1 12-12h150a70 70 0 0 1 0 140H210" fill="none" stroke="#3BC7B4" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="336" cy="356" r="26" fill="#F5A524"/>
+  <rect width="512" height="512" rx="112" fill="#c8372d"/>
+  <rect x="56" y="56" width="400" height="400" rx="72" fill="none" stroke="#f3c77a" stroke-width="10" stroke-dasharray="2 22" stroke-linecap="round" opacity=".7"/>
+  <text x="256" y="350" text-anchor="middle" font-family="'Noto Serif SC','Songti SC',serif" font-weight="700" font-size="290" fill="#fff8ee">学</text>
 </svg>

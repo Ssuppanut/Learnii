@@ -1,14 +1,13 @@
 {
-  "name": "Learnii — ภาษาอังกฤษเพื่อการทำงาน",
-  "short_name": "Learnii",
-  "description": "เรียนภาษาอังกฤษเพื่อสื่อสารในที่ทำงาน",
+  "name": "Learnii 汉语 — ฝึกภาษาจีนด้วยเกม",
+  "short_name": "Learnii 汉语",
+  "description": "พจนานุกรม HSK และเกมฝึกคำศัพท์ภาษาจีนสำหรับคนไทย",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#EEF1EE",
-  "theme_color": "#0E7A6E",
+  "background_color": "#fbf6ef",
+  "theme_color": "#c8372d",
   "lang": "th",
-  "orientation": "portrait",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }

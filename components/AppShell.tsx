@@ -1,29 +1,16 @@
 "use client";
 
-import { ReactNode, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { useStore } from "@/lib/store";
-import BottomNav from "./BottomNav";
+import type { ReactNode } from "react";
+import { BottomNav } from "./BottomNav";
 
-export default function AppShell({ children }: { children: ReactNode }) {
-  const { toastMsg } = useStore();
-  const pathname = usePathname();
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  // reset scroll position on route change
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [pathname]);
-
+export function AppShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const playing = /^\/games\/[^/]+/.test(path);
   return (
-    <div id="app">
-      <div className="scroll" ref={scrollRef}>
-        <div className="rise" key={pathname}>
-          {children}
-        </div>
-      </div>
-      <BottomNav />
-      {toastMsg && <div className="toast">{toastMsg}</div>}
-    </div>
+    <>
+      <main className={playing ? "mx-auto min-h-dvh max-w-lg" : "mx-auto min-h-dvh max-w-lg pb-24"}>{children}</main>
+      {!playing && <BottomNav />}
+    </>
   );
 }

@@ -1,126 +1,125 @@
 "use client";
 
 import Link from "next/link";
-import { useStore, levelInfo, dueCount, nextConvo } from "@/lib/store";
-import { VOCAB } from "@/lib/content";
-import ThemeToggle from "@/components/ThemeToggle";
-import TtsButton from "@/components/TtsButton";
-import { ChevronRight } from "@/components/icons";
+import { useMemo, useState } from "react";
+import { GameCard, ProgressBar } from "@/components/GameCard";
+import { Hanzi } from "@/components/Hanzi";
+import { Icon } from "@/components/icons";
+import { WordSheet } from "@/components/WordSheet";
+import { GAMES, reviewWords } from "@/lib/games";
+import { MASTERED_BOX, useStore } from "@/lib/store";
+import { byLevel, wordOfTheDay, type Word } from "@/lib/words";
 
 function greeting() {
   const h = new Date().getHours();
-  if (h < 12) return "สวัสดีตอนเช้า";
-  if (h < 17) return "สวัสดีตอนบ่าย";
-  return "สวัสดีตอนเย็น";
+  if (h < 11) return { zh: "早上好", th: "อรุณสวัสดิ์" };
+  if (h < 17) return { zh: "下午好", th: "สวัสดีตอนบ่าย" };
+  return { zh: "晚上好", th: "สวัสดีตอนเย็น" };
 }
 
-export default function HomePage() {
-  const { state, ready } = useStore();
+export default function Home() {
+  const { state, todayXp, streak, ready } = useStore();
+  const [open, setOpen] = useState<Word | null>(null);
+  const wotd = useMemo(() => wordOfTheDay(), []);
+  const due = ready ? reviewWords(state).length : 0;
+  const goal = state.settings.dailyGoal;
+  const hi = greeting();
 
-  if (!ready) return <div style={{ height: 400 }} />;
-
-  const { goalDone: g, goalTarget: gt } = state;
-  const pct = Math.min(100, Math.round((g / gt) * 100));
-  const li = levelInfo(state.xp);
-  const next = nextConvo(state.convoDone);
-  const potd = VOCAB[new Date().getDate() % VOCAB.length];
+  const mastered = (level: 1 | 2) => byLevel(level).filter((w) => (state.words[w.hanzi]?.box ?? 0) >= MASTERED_BOX).length;
 
   return (
-    <>
-      <div className="topbar">
+    <div className="px-4 pt-6">
+      <header className="flex items-center justify-between">
         <div>
-          <div className="hello-k">{greeting()} 👋</div>
-          <div className="hello-n">{state.name}</div>
+          <p className="font-han text-sm font-medium text-brand">{hi.zh}！</p>
+          <h1 className="text-2xl font-bold">{hi.th}</h1>
         </div>
-        <ThemeToggle />
-      </div>
-
-      <div className="hero card">
-        <div className="ring" style={{ ["--p" as any]: pct }}>
-          <span>
-            <b>
-              {g}/{gt}
-            </b>
-            <small>บทเรียน</small>
+        <div className="flex gap-2">
+          <span className="card flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-brand" title="วันต่อเนื่อง">
+            <Icon name="flame" size={18} fill="currentColor" strokeWidth={0} /> {streak}
+          </span>
+          <span className="card flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-gold" title="XP ทั้งหมด">
+            <Icon name="bolt" size={18} fill="currentColor" strokeWidth={0} /> {state.xp}
           </span>
         </div>
-        <div className="hero-txt">
-          <div className="t">เป้าหมายวันนี้</div>
-          <div className="s">
-            {g >= gt ? "เยี่ยมมาก! ทำครบเป้าแล้ว 🎉" : `อีก ${gt - g} บทเรียนก็ครบเป้าวันนี้แล้ว`}
-          </div>
-          <span className="streak-pill">🔥 สตรีค {state.streak} วัน</span>
-        </div>
-      </div>
+      </header>
 
-      <div className="section-h">
-        <h2>เรียนต่อจากเดิม</h2>
-      </div>
-      <Link href={`/conversations/${next.id}`} className="card continue transition" style={{ textDecoration: "none", color: "inherit" }}>
-        <div className="ic" style={{ background: next.bg, width: 52, height: 52, borderRadius: 14, display: "grid", placeItems: "center", fontSize: 24, flex: "none" }}>
-          {next.icon}
+      <section className="card mt-5 p-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold">เป้าหมายวันนี้</span>
+          <span className="text-ink-soft">
+            {Math.min(todayXp, goal)} / {goal} XP
+          </span>
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{next.title}</div>
-          <div style={{ fontSize: 12.5, color: "var(--ink-faint)" }}>{next.th}</div>
-          <div className="bar">
-            <i style={{ width: state.convoDone.includes(next.id) ? "100%" : "15%" }} />
-          </div>
-        </div>
-        <ChevronRight className="chev" width={20} height={20} />
-      </Link>
+        <ProgressBar value={todayXp / goal} className="mt-2" color={todayXp >= goal ? "bg-jade" : "bg-brand"} />
+        <p className="mt-2 text-xs text-ink-soft">
+          {todayXp >= goal ? "เยี่ยมมาก! ทำครบเป้าหมายวันนี้แล้ว 🎉" : streak > 0 ? `เล่นต่อเพื่อรักษาสถิติ ${streak} วันติดต่อกัน` : "เล่นเกมสักรอบเพื่อเริ่มนับวันต่อเนื่อง"}
+        </p>
+      </section>
 
-      <div className="section-h">
-        <h2>ฝึกด่วน</h2>
-      </div>
-      <div className="quick">
-        <Link href="/speaking" className="card q transition" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="ic" style={{ background: "var(--coral-tint)" }}>🎙️</div>
-          <div>
-            <div className="qt">ฝึกออกเสียง</div>
-            <div className="qs">อัดเสียง แล้ว AI ให้คะแนน</div>
+      <section className="mt-4 overflow-hidden rounded-2xl bg-[#b8322a] text-white">
+        <button onClick={() => setOpen(wotd)} className="flex w-full items-center gap-4 p-4 text-left">
+          <div className="tianzige flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#fff8ee] text-[#2a1f1b] [--line:#ecd9c4]">
+            <Hanzi word={wotd} pinyin={false} serif className="text-5xl" colors={false} />
           </div>
-        </Link>
-        <Link href="/vocab" className="card q transition" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="ic" style={{ background: "var(--brand-tint)" }}>🗂️</div>
-          <div>
-            <div className="qt">ทบทวนศัพท์</div>
-            <div className="qs">{dueCount(state.mastered)} คำถึงรอบทบทวน</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-white/75">คำศัพท์ประจำวัน · 每日一词</p>
+            <p className="mt-1 text-xl font-semibold">{wotd.pinyin}</p>
+            <p className="truncate text-white/90">{wotd.meaning}</p>
+            <p className="mt-1 text-xs text-white/70">แตะเพื่อดูวิธีเขียนและตัวอย่าง →</p>
           </div>
-        </Link>
-        <Link href="/conversations" className="card q transition" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="ic" style={{ background: "var(--amber-tint)" }}>💬</div>
-          <div>
-            <div className="qt">บทสนทนา</div>
-            <div className="qs">สถานการณ์งานจริง</div>
-          </div>
-        </Link>
-        <Link href="/progress" className="card q transition" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="ic" style={{ background: "var(--surface-2)" }}>📈</div>
-          <div>
-            <div className="qt">ความก้าวหน้า</div>
-            <div className="qs">เลเวล {li.lvl} · {state.xp} XP</div>
-          </div>
-        </Link>
-      </div>
+        </button>
+      </section>
 
-      <div className="section-h">
-        <h2>สำนวนประจำวัน</h2>
-      </div>
-      <div className="card potd">
-        <div className="eyebrow" style={{ color: "rgba(255,255,255,.6)" }}>Phrase of the day</div>
-        <div className="big eng" style={{ marginTop: 8 }}>&ldquo;{potd.ex}&rdquo;</div>
-        <div className="th">
-          <b>{potd.w}</b> — {potd.mean}
-        </div>
-        <div className="row">
-          <TtsButton text={potd.ex} className="mini" label="🔊 ฟังเสียง" />
-          <Link href="/vocab" className="mini" style={{ textDecoration: "none" }}>
-            เพิ่มในคลัง →
+      {due > 0 && (
+        <Link href="/games/flashcards?source=review" className="card mt-4 flex items-center gap-3 border-gold/40 bg-gold-tint p-4">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold text-white">
+            <Icon name="refresh" />
+          </span>
+          <div className="flex-1">
+            <p className="font-semibold">ถึงเวลาทบทวน {due} คำ</p>
+            <p className="text-xs text-ink-soft">ทบทวนตามรอบความจำ ช่วยให้จำได้นานขึ้น</p>
+          </div>
+          <Icon name="right" className="text-gold" />
+        </Link>
+      )}
+
+      <section className="mt-6">
+        <div className="mb-3 flex items-end justify-between">
+          <h2 className="text-lg font-bold">เกมฝึกคำ</h2>
+          <Link href="/games" className="text-sm font-medium text-brand">
+            ดูทั้งหมด
           </Link>
         </div>
-      </div>
-      <div style={{ height: 8 }} />
-    </>
+        <div className="grid grid-cols-2 gap-3">
+          {GAMES.slice(0, 6).map((g) => (
+            <GameCard key={g.id} game={g} compact best={state.best[g.id]} />
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-3 text-lg font-bold">ความคืบหน้า</h2>
+        <div className="space-y-3">
+          {([1, 2] as const).map((lv) => {
+            const total = byLevel(lv).length;
+            const m = mastered(lv);
+            return (
+              <Link key={lv} href={`/dictionary?level=${lv}`} className="card block p-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold">HSK {lv}</span>
+                  <span className="text-ink-soft">
+                    จำได้ {m} / {total} คำ
+                  </span>
+                </div>
+                <ProgressBar value={m / total} className="mt-2" color={lv === 1 ? "bg-jade" : "bg-sky"} />
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <WordSheet word={open} onClose={() => setOpen(null)} />
+    </div>
   );
 }

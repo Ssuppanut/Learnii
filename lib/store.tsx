@@ -1,168 +1,205 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
-import type { AppState } from "./types";
-import { CONVOS, VOCAB } from "./content";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { daysBetween, todayKey } from "./utils";
 
-const STORAGE_KEY = "learnii";
+/** Leitner-style review: each box waits longer before the word is due again (days). */
+const BOX_DAYS = [0, 1, 2, 4, 8, 16, 32];
+export const MASTERED_BOX = 4;
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
+export interface WordStat {
+  box: number;
+  due: number; // epoch ms
+  right: number;
+  wrong: number;
+  last: number;
 }
-function dayIndex(): number {
-  // Mon=0 .. Sun=6
-  return (new Date().getDay() + 6) % 7;
+
+export interface Settings {
+  showPinyin: boolean;
+  toneColors: boolean;
+  sound: boolean;
+  rate: number;
+  theme: "system" | "light" | "dark";
+  dailyGoal: number;
+}
+
+export interface AppState {
+  xp: number;
+  dayXp: Record<string, number>;
+  streak: { count: number; last: string };
+  best: Record<string, number>;
+  gamesPlayed: number;
+  words: Record<string, WordStat>;
+  notebook: string[];
+  recent: string[];
+  settings: Settings;
 }
 
 const DEFAULT_STATE: AppState = {
-  name: "เพื่อน",
-  streak: 0,
   xp: 0,
-  goalDone: 0,
-  goalTarget: 3,
-  week: [0, 0, 0, 0, 0, 0, 0],
-  mastered: {},
-  convoDone: [],
-  lastActive: "",
+  dayXp: {},
+  streak: { count: 0, last: "" },
+  best: {},
+  gamesPlayed: 0,
+  words: {},
+  notebook: [],
+  recent: [],
+  settings: { showPinyin: true, toneColors: true, sound: true, rate: 0.85, theme: "system", dailyGoal: 50 },
 };
 
-// A friendly starting point for the demo so the dashboard isn't empty.
-const SEED_STATE: AppState = {
-  ...DEFAULT_STATE,
-  streak: 4,
-  xp: 340,
-  goalDone: 1,
-  week: [1, 1, 1, 0, 1, 0, 0],
-  lastActive: today(),
-};
+const KEY = "learnii-zh-v1";
 
-interface StoreValue {
-  state: AppState;
-  ready: boolean;
-  setName: (n: string) => void;
-  addXP: (n: number) => void;
-  completeConvo: (id: string) => void;
-  gradeVocab: (id: string, good: boolean) => void;
-  reset: () => void;
-  toast: (msg: string) => void;
-  toastMsg: string | null;
+function load(): AppState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return DEFAULT_STATE;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    return { ...DEFAULT_STATE, ...parsed, settings: { ...DEFAULT_STATE.settings, ...parsed.settings } };
+  } catch {
+    return DEFAULT_STATE;
+  }
 }
 
-const StoreCtx = createContext<StoreValue | null>(null);
+interface Store {
+  ready: boolean;
+  state: AppState;
+  todayXp: number;
+  /** Streak that is still alive today (0 if a day was missed). */
+  streak: number;
+  answer: (hanzi: string, correct: boolean) => void;
+  finishGame: (gameId: string, xp: number, score: number) => void;
+  toggleNotebook: (hanzi: string) => void;
+  inNotebook: (hanzi: string) => boolean;
+  addRecent: (hanzi: string) => void;
+  clearRecent: () => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  resetAll: () => void;
+  isDue: (hanzi: string) => boolean;
+}
+
+const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(SEED_STATE);
+  const [state, setState] = useState<AppState>(DEFAULT_STATE);
   const [ready, setReady] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const first = useRef(true);
 
-  // hydrate from localStorage
   useEffect(() => {
-    let loaded: AppState = SEED_STATE;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) loaded = { ...DEFAULT_STATE, ...JSON.parse(raw) };
-    } catch {
-      /* ignore */
-    }
-    // streak / daily-goal roll-over
-    const t = today();
-    if (loaded.lastActive && loaded.lastActive !== t) {
-      const prev = new Date(loaded.lastActive);
-      const diff = Math.round((Date.now() - prev.getTime()) / 86400000);
-      if (diff > 1) loaded.streak = 0; // missed a day
-      loaded.goalDone = 0; // new day, reset daily goal
-    }
-    loaded.lastActive = t;
-    loaded.week[dayIndex()] = Math.max(loaded.week[dayIndex()], 1);
-    setState(loaded);
+    setState(load());
     setReady(true);
   }, []);
 
-  // persist
   useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
     if (!ready) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(KEY, JSON.stringify(state));
     } catch {
-      /* ignore */
+      /* storage full or blocked — progress just won't persist */
     }
   }, [state, ready]);
 
-  const markActive = (s: AppState): AppState => {
-    const t = today();
-    const week = [...s.week];
-    week[dayIndex()] = 1;
-    let streak = s.streak;
-    if (s.lastActive !== t) streak = s.streak + 1; // first activity today
-    return { ...s, lastActive: t, week, streak };
-  };
+  // Theme
+  useEffect(() => {
+    if (!ready) return;
+    const root = document.documentElement;
+    const apply = () => {
+      const dark =
+        state.settings.theme === "dark" ||
+        (state.settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      root.classList.toggle("dark", dark);
+    };
+    apply();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [state.settings.theme, ready]);
 
-  const toast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    window.clearTimeout((toast as any)._t);
-    (toast as any)._t = window.setTimeout(() => setToastMsg(null), 2000);
-  }, []);
-
-  const addXP = useCallback((n: number) => {
-    setState((s) => markActive({ ...s, xp: s.xp + n }));
-  }, []);
-
-  const setName = useCallback((n: string) => {
-    setState((s) => ({ ...s, name: n || "เพื่อน" }));
-  }, []);
-
-  const completeConvo = useCallback((id: string) => {
+  const answer = useCallback((hanzi: string, correct: boolean) => {
     setState((s) => {
-      if (s.convoDone.includes(id)) return markActive({ ...s, xp: s.xp + 30 });
-      return markActive({
+      const now = Date.now();
+      const prev = s.words[hanzi] ?? { box: 0, due: now, right: 0, wrong: 0, last: 0 };
+      const box = correct ? Math.min(prev.box + 1, BOX_DAYS.length - 1) : Math.max(0, prev.box - 2);
+      const due = now + BOX_DAYS[box] * 86400000;
+      return {
         ...s,
-        convoDone: [...s.convoDone, id],
-        goalDone: Math.min(s.goalTarget, s.goalDone + 1),
-        xp: s.xp + 30,
-      });
+        words: {
+          ...s.words,
+          [hanzi]: { box, due, right: prev.right + (correct ? 1 : 0), wrong: prev.wrong + (correct ? 0 : 1), last: now },
+        },
+      };
     });
   }, []);
 
-  const gradeVocab = useCallback((id: string, good: boolean) => {
+  const finishGame = useCallback((gameId: string, xp: number, score: number) => {
     setState((s) => {
-      const cur = s.mastered[id] || 0;
-      const next = good ? Math.min(5, cur + 1) : Math.max(0, cur - 1);
-      const mastered = { ...s.mastered, [id]: next };
-      return markActive({ ...s, mastered, xp: good ? s.xp + 5 : s.xp });
+      const today = todayKey();
+      let count = s.streak.count;
+      if (s.streak.last !== today) {
+        count = s.streak.last && daysBetween(s.streak.last, today) === 1 ? count + 1 : 1;
+      }
+      return {
+        ...s,
+        xp: s.xp + xp,
+        dayXp: { ...s.dayXp, [today]: (s.dayXp[today] ?? 0) + xp },
+        streak: { count, last: today },
+        best: { ...s.best, [gameId]: Math.max(s.best[gameId] ?? 0, score) },
+        gamesPlayed: s.gamesPlayed + 1,
+      };
     });
   }, []);
 
-  const reset = useCallback(() => {
-    setState({ ...DEFAULT_STATE, lastActive: today(), week: [0, 0, 0, 0, 0, 0, 0] });
+  const toggleNotebook = useCallback((hanzi: string) => {
+    setState((s) => ({
+      ...s,
+      notebook: s.notebook.includes(hanzi) ? s.notebook.filter((h) => h !== hanzi) : [hanzi, ...s.notebook],
+    }));
   }, []);
 
-  return (
-    <StoreCtx.Provider
-      value={{ state, ready, setName, addXP, completeConvo, gradeVocab, reset, toast, toastMsg }}
-    >
-      {children}
-    </StoreCtx.Provider>
-  );
+  const addRecent = useCallback((hanzi: string) => {
+    setState((s) => ({ ...s, recent: [hanzi, ...s.recent.filter((h) => h !== hanzi)].slice(0, 20) }));
+  }, []);
+
+  const clearRecent = useCallback(() => setState((s) => ({ ...s, recent: [] })), []);
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  }, []);
+
+  const resetAll = useCallback(() => setState((s) => ({ ...DEFAULT_STATE, settings: s.settings })), []);
+
+  const value = useMemo<Store>(() => {
+    const today = todayKey();
+    const alive = state.streak.last && daysBetween(state.streak.last, today) <= 1 ? state.streak.count : 0;
+    return {
+      ready,
+      state,
+      todayXp: state.dayXp[today] ?? 0,
+      streak: alive,
+      answer,
+      finishGame,
+      toggleNotebook,
+      inNotebook: (h) => state.notebook.includes(h),
+      addRecent,
+      clearRecent,
+      updateSettings,
+      resetAll,
+      isDue: (h) => {
+        const w = state.words[h];
+        return !!w && w.due <= Date.now();
+      },
+    };
+  }, [state, ready, answer, finishGame, toggleNotebook, addRecent, clearRecent, updateSettings, resetAll]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function useStore(): StoreValue {
-  const v = useContext(StoreCtx);
-  if (!v) throw new Error("useStore must be used within StoreProvider");
+export function useStore(): Store {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useStore must be used inside StoreProvider");
   return v;
-}
-
-// selectors / derived helpers
-export function levelInfo(xp: number) {
-  const lvl = Math.max(1, Math.floor(xp / 500) + 1);
-  const base = (lvl - 1) * 500;
-  return { lvl, into: xp - base, need: 500, pct: Math.round(((xp - base) / 500) * 100) };
-}
-export function dueCount(mastered: Record<string, number>) {
-  return VOCAB.filter((v) => (mastered[v.id] || 0) < 3).length;
-}
-export function masteredCount(mastered: Record<string, number>) {
-  return Object.values(mastered).filter((b) => b >= 3).length;
-}
-export function nextConvo(convoDone: string[]) {
-  return CONVOS.find((c) => !convoDone.includes(c.id)) || CONVOS[0];
 }

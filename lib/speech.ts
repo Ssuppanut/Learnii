@@ -1,85 +1,35 @@
-// Web Speech API helpers (client-only).
+// Text-to-speech using the browser's built-in Chinese voice (works offline on most phones).
 
-export function speechSupported(): boolean {
-  if (typeof window === "undefined") return false;
-  return "webkitSpeechRecognition" in window || "SpeechRecognition" in window;
+let cachedVoice: SpeechSynthesisVoice | null | undefined;
+
+function pickVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+  const zh = voices.filter((v) => /^zh(-|_)?(CN|Hans)?/i.test(v.lang) || /chinese|mandarin|普通话|中文/i.test(v.name));
+  const mainland = zh.filter((v) => /CN|Hans/i.test(v.lang));
+  const preferred = [...mainland, ...zh].find((v) => /natural|premium|enhanced|google|tingting|xiaoxiao/i.test(v.name));
+  return preferred ?? mainland[0] ?? zh[0] ?? null;
 }
 
-export function ttsSupported(): boolean {
+export function canSpeak(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-export function speak(text: string) {
-  if (!ttsSupported()) return;
-  window.speechSynthesis.cancel();
+export function speak(text: string, rate = 0.85): void {
+  if (!canSpeak()) return;
+  const synth = window.speechSynthesis;
+  if (cachedVoice === undefined || cachedVoice === null) cachedVoice = pickVoice();
+  synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  u.rate = 0.92;
-  const voices = window.speechSynthesis.getVoices();
-  const v = voices.find((v) => /en(-|_)?US/i.test(v.lang) || /English/i.test(v.name));
-  if (v) u.voice = v;
-  window.speechSynthesis.speak(u);
+  u.lang = "zh-CN";
+  u.rate = rate;
+  if (cachedVoice) u.voice = cachedVoice;
+  synth.speak(u);
 }
 
-// normalize a phrase to comparable word tokens
-export function tokens(s: string): string[] {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9\s']/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
-export interface SpeechScore {
-  score: number; // 0..100
-  marks: { word: string; ok: boolean }[];
-}
-
-export function scorePhrase(target: string, heard: string): SpeechScore {
-  const t = tokens(target);
-  const hset = new Set(tokens(heard));
-  let hit = 0;
-  const marks = t.map((word) => {
-    const ok = hset.has(word);
-    if (ok) hit++;
-    return { word, ok };
-  });
-  return { score: t.length ? Math.round((hit / t.length) * 100) : 0, marks };
-}
-
-type SR = typeof window & {
-  SpeechRecognition?: any;
-  webkitSpeechRecognition?: any;
-};
-
-export interface Recognizer {
-  start: () => void;
-  stop: () => void;
-}
-
-export function createRecognizer(
-  onResult: (transcript: string) => void,
-  onError: (err: string) => void,
-  onEnd: () => void
-): Recognizer | null {
-  if (!speechSupported()) return null;
-  const w = window as SR;
-  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-  const rec = new Ctor();
-  rec.lang = "en-US";
-  rec.interimResults = false;
-  rec.maxAlternatives = 1;
-  rec.onresult = (e: any) => onResult(e.results[0][0].transcript);
-  rec.onerror = (e: any) => onError(e.error || "error");
-  rec.onend = () => onEnd();
-  return {
-    start: () => {
-      try {
-        rec.start();
-      } catch {
-        /* already started */
-      }
-    },
-    stop: () => rec.stop(),
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  window.speechSynthesis.onvoiceschanged = () => {
+    cachedVoice = pickVoice();
   };
 }
