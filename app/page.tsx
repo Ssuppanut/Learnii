@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { GameCard, ProgressBar } from "@/components/GameCard";
+import { StormBanner } from "@/components/games/storm/StormBanner";
 import { Hanzi } from "@/components/Hanzi";
 import { Icon } from "@/components/icons";
 import { WordSheet } from "@/components/WordSheet";
@@ -91,8 +92,9 @@ export default function Home() {
             ดูทั้งหมด
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          {GAMES.slice(0, 6).map((g) => (
+        <StormBanner best={state.best.storm} />
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {GAMES.filter((g) => !g.standalone).slice(0, 6).map((g) => (
             <GameCard key={g.id} game={g} compact best={state.best[g.id]} />
           ))}
         </div>

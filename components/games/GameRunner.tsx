@@ -35,6 +35,8 @@ function GameBody({ id, ...props }: GameProps & { id: GameId }) {
       return <SentenceGame {...props} />;
     case "writing":
       return <WritingGame {...props} />;
+    case "storm":
+      return null; // has its own page: /games/storm
   }
 }
 

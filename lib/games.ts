@@ -1,7 +1,7 @@
 import type { AppState } from "./store";
 import { WORDS, WORD_MAP, byLevel, type Word } from "./words";
 
-export type GameId = "flashcards" | "meaning" | "reverse" | "listening" | "pinyin" | "match" | "sentence" | "writing";
+export type GameId = "flashcards" | "meaning" | "reverse" | "listening" | "pinyin" | "match" | "sentence" | "writing" | "storm";
 
 export interface GameMeta {
   id: GameId;
@@ -15,9 +15,13 @@ export interface GameMeta {
   /** Minimum words needed in the pool. */
   minPool: number;
   usesSentences?: boolean;
+  /** Has its own full-screen page instead of the shared game runner. */
+  standalone?: boolean;
+  isNew?: boolean;
 }
 
 export const GAMES: GameMeta[] = [
+  { id: "storm", title: "ฝนอักษร", zh: "字雨", desc: "เขียนตัวอักษรที่ตกลงมาให้ทันก่อนถึงกำแพง", icon: "brush", color: "brand", counts: [10, 15, 20], minPool: 1, standalone: true, isNew: true },
   { id: "flashcards", title: "บัตรคำ", zh: "卡片", desc: "พลิกการ์ดทบทวนคำศัพท์ จำได้หรือยัง", icon: "cards", color: "gold", counts: [10, 20, 30], minPool: 1 },
   { id: "meaning", title: "เลือกความหมาย", zh: "选意思", desc: "ดูตัวอักษรจีน แล้วเลือกความหมายที่ถูก", icon: "eye", color: "brand", counts: [10, 20, 30], minPool: 4 },
   { id: "reverse", title: "หาตัวอักษร", zh: "找汉字", desc: "อ่านความหมายภาษาไทย แล้วเลือกคำจีน", icon: "search", color: "jade", counts: [10, 20, 30], minPool: 4 },
