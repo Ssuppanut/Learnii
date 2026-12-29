@@ -1,5 +1,7 @@
-import { isTaught, type AppState } from "./store";
-import { STARTER } from "./data/starter";
+import { isTaught, type AppState } from "./state";
+import { FIRST_LESSON } from "./data/starter";
+import { LESSONS } from "./lessons";
+import { confusable } from "./parts";
 import { canQuizTone } from "./pinyin";
 import { WORDS, WORD_MAP, byLevel, type Word } from "./words";
 
@@ -40,7 +42,7 @@ export const SKILLS: { id: GameMeta["skill"]; title: string }[] = [
 
 export const GAME_MAP = new Map(GAMES.map((g) => [g.id, g]));
 
-export type Source = "hsk1" | "hsk2" | "all" | "notebook" | "review";
+export type Source = "hsk1" | "hsk2" | "all" | "notebook" | "review" | "learned";
 
 export const SOURCES: { id: Source; label: string; hint: string }[] = [
   { id: "hsk1", label: "HSK 1", hint: "คำพื้นฐาน" },
@@ -48,6 +50,7 @@ export const SOURCES: { id: Source; label: string; hint: string }[] = [
   { id: "all", label: "ทั้งหมด", hint: "สองระดับ" },
   { id: "notebook", label: "สมุดคำ", hint: "คำที่บันทึกไว้" },
   { id: "review", label: "ทบทวน", hint: "ถึงรอบทบทวน" },
+  { id: "learned", label: "คำที่เรียนแล้ว", hint: "ไม่มีคำใหม่" },
 ];
 
 /** Words whose review time has come. A wrong answer brings a word back within a day. */
@@ -77,6 +80,8 @@ export function poolFor(source: Source, state: AppState): Word[] {
       return state.notebook.map((h) => WORD_MAP.get(h)).filter((w): w is Word => !!w);
     case "review":
       return reviewWords(state);
+    case "learned":
+      return WORDS.filter((w) => isTaught(state.words[w.hanzi]));
   }
 }
 
@@ -105,13 +110,13 @@ export const NEW_PER_ROUND = 5;
 /** The same for the notebook and the review list, which the learner chose or has met before. */
 export const NEW_PER_OWN_ROUND = 10;
 
-const STARTER_RANK = new Map(STARTER.trim().split(/\s+/).map((h, i) => [h, i]));
+const LESSON_RANK = new Map([...FIRST_LESSON, ...LESSONS.flatMap((l) => l.words.map((w) => w.hanzi))].map((h, i) => [h, i]));
 
-/** Words not taught yet, easiest first. */
+/** Words not taught yet, in the order the lessons teach them. */
 export function nextNewWords(pool: Word[], n: number, state: AppState): Word[] {
   return pool
     .filter((w) => !isTaught(state.words[w.hanzi]))
-    .map((w, i) => ({ w, r: STARTER_RANK.get(w.hanzi) ?? 1000 + i }))
+    .map((w, i) => ({ w, r: LESSON_RANK.get(w.hanzi) ?? 1000 + i }))
     .sort((a, b) => a.r - b.r)
     .slice(0, n)
     .map((x) => x.w);
@@ -164,21 +169,30 @@ export function meansSame(a: Word, b: Word): boolean {
   return glosses(a).some((g) => other.includes(g)) || SIMILAR.some((s) => s.includes(a.hanzi) && s.includes(b.hanzi));
 }
 
-/** Wrong answers for a multiple-choice question: similar length first, no two options that mean the same. */
-export function distractors(answer: Word, n: number, from: Word[] = WORDS): Word[] {
+/**
+ * Wrong answers for a multiple-choice question: similar length first, no two options that mean
+ * the same. `only` never goes outside `from`, so there may be fewer than `n`.
+ */
+export function distractors(answer: Word, n: number, from: Word[] = WORDS, opts: { only?: boolean; first?: Word[] } = {}): Word[] {
   const pick: Word[] = [];
-  const add = (list: Word[]) => {
+  const add = (list: Word[], max = n) => {
     for (const w of [...list].sort(() => Math.random() - 0.5)) {
-      if (pick.length >= n) return;
+      if (pick.length >= max) return;
       if (w.pinyin.toLowerCase() === answer.pinyin.toLowerCase()) continue;
       if ([answer, ...pick].some((x) => meansSame(x, w))) continue;
       pick.push(w);
     }
   };
+  if (opts.first) add(opts.first, 1);
   add(from.filter((w) => w.hanzi.length === answer.hanzi.length));
   add(from);
-  if (from !== WORDS) add(WORDS);
+  if (from !== WORDS && !opts.only) add(WORDS);
   return pick;
+}
+
+/** Words that look like this one, only when both are in `taught`: a trap is unfair before that. */
+export function lookalikeWords(word: Word, taught: Word[]): Word[] {
+  return taught.includes(word) ? taught.filter((w) => w !== word && confusable(word, w)) : [];
 }
 
 /** Split words into matching rounds where every meaning fits only one word. */

@@ -7,7 +7,7 @@ import { VoiceNotice } from "./VoiceNotice";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const fullScreen = /^\/games\/[^/]+/.test(path) || path === "/start";
+  const fullScreen = /^\/games\/[^/]+/.test(path) || ["/start", "/lesson", "/sounds"].includes(path);
   return (
     <>
       <main className={fullScreen ? "mx-auto min-h-dvh max-w-lg" : "mx-auto min-h-dvh max-w-lg pb-24"}>{children}</main>

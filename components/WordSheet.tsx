@@ -6,6 +6,8 @@ import { TONE_NAMES, toneNote } from "@/lib/pinyin";
 import { useBackGuard } from "@/lib/useBackGuard";
 import { charTones, relatedWords, sentencesWith, type Word } from "@/lib/words";
 import { cx } from "@/lib/utils";
+import { lookalikesOf, sharing, wordParts } from "@/lib/parts";
+import { CharParts, LookalikePair } from "./CharParts";
 import { Hanzi, Pinyin } from "./Hanzi";
 import { Icon } from "./icons";
 import { SpeakButton } from "./SpeakButton";
@@ -67,6 +69,9 @@ export function WordSheet({ word, onClose }: { word: Word | null; onClose: () =>
   const related = relatedWords(w);
   const note = toneNote(w.hanzi, w.syllables);
   const chars = Array.from(new Set(w.hanzi.split("")));
+  const parts = wordParts(w);
+  const shared = parts.some((p) => [...p.meaning, ...(p.sound ? [p.sound] : [])].some((x) => sharing(x.part, p.char).length > 0));
+  const alike = Array.from(new Set(chars.flatMap((c) => lookalikesOf(c) ?? [])));
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose} role="dialog" aria-modal="true" aria-label={`คำว่า ${w.hanzi}`}>
@@ -104,6 +109,31 @@ export function WordSheet({ word, onClose }: { word: Word | null; onClose: () =>
             </p>
           )}
         </section>
+
+        {parts.length > 0 && (
+          <section className="mt-6 px-4">
+            <h3 className="mb-1 text-sm font-semibold text-ink-soft">ในตัวนี้มีอะไร</h3>
+            <div className="divide-y divide-line">
+              {parts.map((p) => (
+                <div key={w.hanzi + p.char} className="py-2">
+                  <CharParts info={p} showChar={w.hanzi.length > 1} onOpen={setCurrent} />
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-ink-soft">ช่วยให้จำง่าย ไม่ใช่ประวัติของตัวอักษรเสมอไป{shared && " แตะส่วนที่ขีดเส้นใต้เพื่อดูตัวอื่นที่มีส่วนเดียวกัน"}</p>
+          </section>
+        )}
+
+        {alike.length > 0 && (
+          <section className="mt-6 px-4">
+            <h3 className="mb-2 text-sm font-semibold text-ink-soft">อย่าสับสนกับ</h3>
+            <div className="space-y-4">
+              {alike.map((g) => (
+                <LookalikePair key={g.note} chars={[...g.chars].sort((a, b) => Number(chars.includes(b)) - Number(chars.includes(a)))} note={g.note} />
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="mt-6 px-4">
           <h3 className="mb-2 text-sm font-semibold text-ink-soft">เสียงแต่ละพยางค์</h3>

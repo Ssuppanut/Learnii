@@ -3,8 +3,10 @@
 import Link from "next/link";
 import type { GameMeta } from "@/lib/games";
 import { useStore } from "@/lib/store";
+import { weekDays } from "@/lib/state";
 import { useTapGuard } from "@/lib/useTapGuard";
 import { Icon } from "../icons";
+import { ReviewDays } from "../ReviewDays";
 import { WordRow } from "../WordRow";
 import { WordSheet } from "../WordSheet";
 import { useState } from "react";
@@ -12,7 +14,7 @@ import type { Word } from "@/lib/words";
 import type { GameResult } from "./types";
 
 export function Results({ game, result, record, onAgain, onSetup }: { game: GameMeta; result: GameResult; record: boolean; onAgain: () => void; onSetup: () => void }) {
-  const { todayXp, streak, toggleNotebook, inNotebook } = useStore();
+  const { state, today, todayXp, streak, toggleNotebook, inNotebook } = useStore();
   const [open, setOpen] = useState<Word | null>(null);
   const ignoreEarlyTaps = useTapGuard();
   const pct = result.total ? Math.round((result.correct / result.total) * 100) : 0;
@@ -42,8 +44,8 @@ export function Results({ game, result, record, onAgain, onSetup }: { game: Game
           <dd className="text-xl font-bold text-gold">+{result.xp}</dd>
         </div>
         <div className="flex flex-col-reverse">
-          <dt className="text-xs text-ink-soft">วันติดต่อกัน</dt>
-          <dd className="text-xl font-bold">{streak}</dd>
+          <dt className="text-xs text-ink-soft">{streak >= 2 ? "วันที่ฝึกต่อเนื่อง" : "วันที่ฝึกสัปดาห์นี้"}</dt>
+          <dd className="text-xl font-bold">{streak >= 2 ? streak : weekDays(today).filter((d) => d in state.dayXp).length}</dd>
         </div>
       </dl>
       {result.note && <p className="mt-3 text-center text-sm text-ink-soft">{result.note}</p>}
@@ -71,6 +73,13 @@ export function Results({ game, result, record, onAgain, onSetup }: { game: Game
               <WordRow key={w.hanzi} word={w} onOpen={setOpen} />
             ))}
           </ul>
+        </section>
+      )}
+
+      {result.words && (
+        <section className="mt-6">
+          <h2 className="mb-2 font-bold">คำเหล่านี้จะกลับมาเมื่อไร</h2>
+          <ReviewDays words={result.words} />
         </section>
       )}
 

@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { distractors } from "@/lib/games";
+import { distractors, lookalikeWords, poolFor } from "@/lib/games";
+import { confusable } from "@/lib/parts";
 import { joinSyllables, toneNote, toneVariants } from "@/lib/pinyin";
 import { playCorrect, playWrong } from "@/lib/sound";
 import { speak, useVoiceStatus } from "@/lib/speech";
-import { useStore } from "@/lib/store";
+import { useStore, type AppState } from "@/lib/store";
 import { cx, shuffle } from "@/lib/utils";
 import { WORDS, type Word } from "@/lib/words";
+import { LookalikePair } from "../CharParts";
 import { Hanzi, Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
@@ -30,14 +32,14 @@ interface Question {
   answer: string;
 }
 
-function buildQuestion(word: Word, mode: QuizMode, pool: Word[]): Question {
+function buildQuestion(word: Word, mode: QuizMode, pool: Word[], state: AppState): Question {
   if (mode === "pinyin") {
     const real = word.syllables.map((s) => s.toLowerCase());
     const options = [real, ...toneVariants(word.hanzi, word.syllables, 3)].map((syllables) => ({ key: joinSyllables(syllables), label: joinSyllables(syllables), syllables }));
     return { word, answer: joinSyllables(real), options: shuffle(options) };
   }
   // Use the game's pool for distractors when it's big enough, else the whole dictionary.
-  const others = distractors(word, 3, pool.length >= 8 ? pool : WORDS);
+  const others = distractors(word, 3, pool.length >= 8 ? pool : WORDS, { first: mode === "reverse" ? lookalikeWords(word, poolFor("learned", state)) : [] });
   const all = shuffle([word, ...others]);
   const label = (w: Word) => (mode === "meaning" ? w.meaning : w.hanzi);
   return { word, answer: word.hanzi, options: all.map((w) => ({ key: w.hanzi, label: label(w), word: w })) };
@@ -53,7 +55,9 @@ const PROMPT: Record<QuizMode, string> = {
 export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GameProps & { mode: QuizMode }) {
   const { state, answer } = useStore();
   const total = Math.min(count, words.length);
-  const questions = useMemo(() => words.slice(0, total).map((w) => buildQuestion(w, mode, words)), [words, total, mode]);
+  // Answers change the progress; the questions of this round stay as they were.
+  const atStart = useRef(state);
+  const questions = useMemo(() => words.slice(0, total).map((w) => buildQuestion(w, mode, words, atStart.current)), [words, total, mode]);
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [combo, setCombo] = useState(0);
@@ -124,6 +128,7 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
   if (!q) return null;
   const hanziOptions = mode === "reverse" || mode === "listening";
   const pickedOption = q.options.find((o) => o.key === picked);
+  const alike = mode === "reverse" && done && !isRight && pickedOption?.word ? confusable(q.word, pickedOption.word) : null;
   const note = mode === "pinyin" && done ? toneNote(q.word.hanzi, q.word.syllables) : null;
 
   return (
@@ -244,6 +249,11 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
                 </span>
               ))}
             </span>
+          )}
+          {alike && (
+            <div className="mt-2">
+              <LookalikePair chars={[alike.b, alike.a]} note={alike.note} />
+            </div>
           )}
           {note && <span className="mt-2 block text-sm text-ink-soft">{note}</span>}
         </Feedback>

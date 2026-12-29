@@ -54,6 +54,7 @@ export function GameRunner({ id }: { id: GameId }) {
   const voice = useVoiceStatus();
   const [phase, setPhase] = useState<Phase>("setup");
   const [source, setSource] = useState<Source>("hsk1");
+  const [linked, setLinked] = useState(false);
   const [count, setCount] = useState(game.counts[0]);
   const [words, setWords] = useState<Word[]>([]);
   const [fresh, setFresh] = useState<Word[]>([]);
@@ -79,7 +80,10 @@ export function GameRunner({ id }: { id: GameId }) {
     } catch {
       /* ignore */
     }
-    if (fromUrl && SOURCES.some((s) => s.id === fromUrl) && usable(fromUrl)) setSource(fromUrl);
+    if (fromUrl && SOURCES.some((s) => s.id === fromUrl) && usable(fromUrl)) {
+      setSource(fromUrl);
+      setLinked(fromUrl === "learned");
+    }
     else if (saved && LEVEL_SOURCES.includes(saved)) setSource(saved);
     // Only when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +116,8 @@ export function GameRunner({ id }: { id: GameId }) {
       picked = shuffle(r.words);
       news = r.fresh;
     } else {
-      picked = pickWords(pool, Math.min(n, pool.length), state);
+      // Review starts with the least known words, already first in the pool.
+      picked = source === "review" ? shuffle(pool.slice(0, n)) : pickWords(pool, Math.min(n, pool.length), state);
       if (teachFirst) {
         // Never ask about a word that hasn't been taught: extra new words wait for the next round.
         const untaught = picked.filter((w) => !isTaught(state.words[w.hanzi]));
@@ -182,7 +187,8 @@ export function GameRunner({ id }: { id: GameId }) {
   const asked = id === "match" || game.usesSentences ? null : Math.min(count, roundWords);
   const best = state.best[`${id}:${id === "match" ? count * 5 : (asked ?? count)}`] ?? 0;
   const oldBest = state.best[id] ?? 0;
-  const own = (["review", "notebook"] as const).map((s) => ({ ...SOURCES.find((x) => x.id === s)!, n: ready ? gamePool(id, s, state).length : 0 })).filter((s) => s.n > 0);
+  // "Words already learned" is only offered when a link opened the game with it.
+  const own = (["review", "notebook", ...(linked ? (["learned"] as const) : [])] as const).map((s) => ({ ...SOURCES.find((x) => x.id === s)!, n: ready ? gamePool(id, s, state).length : 0 })).filter((s) => s.n > 0);
   const tile = (on: boolean) => cx("rounded-xl border-2 px-3 py-2 text-left transition", on ? "border-brand bg-brand-tint" : "border-line bg-surface");
 
   return (
@@ -218,7 +224,7 @@ export function GameRunner({ id }: { id: GameId }) {
       <section className="mt-6">
         <h2 className="text-sm font-semibold text-ink-soft">{game.usesSentences ? "ระดับประโยค" : "ใช้คำจาก"}</h2>
         {!game.usesSentences && own.length > 0 && (
-          <div className={cx("mt-2 grid gap-2", own.length === 2 && "grid-cols-2")}>
+          <div className={cx("mt-2 grid gap-2", own.length > 1 && "grid-cols-2")}>
             {own.map((s) => {
               const short = s.n < game.minPool;
               return (

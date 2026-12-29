@@ -19,7 +19,7 @@ export function BottomNav() {
     <nav aria-label="เมนูหลัก" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface">
       <ul className="mx-auto flex max-w-lg">
         {TABS.map((t) => {
-          const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
+          const active = t.href === "/" ? path === "/" || path === "/lessons" : path.startsWith(t.href);
           return (
             <li key={t.href} className="flex-1">
               <Link

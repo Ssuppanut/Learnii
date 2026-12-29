@@ -1,6 +1,7 @@
 // Copies stroke-order data for every character used in the app from the
 // hanzi-writer-data package into public/strokes/, so writing works offline
 // without the CDN. Also writes lib/data/strokeCounts.ts (used for game pacing).
+// The licences of both packages go along with it.
 // Runs automatically before `npm run dev` and `npm run build`.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,13 @@ for (const ch of [...chars].sort()) {
   copied.push(name);
   counts.push(ch + JSON.parse(readFileSync(file, "utf8")).medians.length);
 }
+// The Arphic Public License requires its text, unchanged, with every copy of the stroke data.
+// /credits shows both files.
+const licence = `${src}ARPHICPL.TXT`;
+if (!existsSync(licence)) throw new Error("hanzi-writer-data has no ARPHICPL.TXT: the stroke data must not be shipped without its licence");
+copyFileSync(licence, `${out}ARPHICPL.TXT`);
+copyFileSync(fileURLToPath(new URL("node_modules/hanzi-writer/LICENSE", root)), `${out}HANZI-WRITER-LICENSE.txt`);
+
 // The service worker reads this list to keep stroke data available offline.
 writeFileSync(`${out}index.json`, JSON.stringify(copied));
 

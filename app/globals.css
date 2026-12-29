@@ -159,7 +159,10 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
   }
+  .join-part { display: none; }
 }
 
 /* ---------- 字雨 Ink Storm game ---------- */
@@ -203,3 +206,37 @@ body {
   to { stroke-dashoffset: 0; }
 }
 .tone-draw { stroke-dasharray: 1; animation: tone-draw 0.6s ease-in-out; }
+
+/* ---------- Lessons ---------- */
+/* Two parts slide together and turn into the character they make. */
+@keyframes join-left {
+  0% { transform: translateX(-14px); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  67% { transform: none; opacity: 1; animation-timing-function: ease-out; }
+  100% { transform: none; opacity: 0; }
+}
+@keyframes join-right {
+  0% { transform: translateX(14px); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  67% { transform: none; opacity: 1; animation-timing-function: ease-out; }
+  100% { transform: none; opacity: 0; }
+}
+@keyframes join-whole {
+  0%, 67% { opacity: 0; animation-timing-function: ease-out; }
+  100% { opacity: 1; }
+}
+.join-left { animation: join-left 0.48s both; }
+.join-right { animation: join-right 0.48s both; }
+.join-whole { animation: join-whole 0.48s both; }
+
+/* A word recalled: its square fills with ink. */
+@keyframes ink-in {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+.ink-in { animation: ink-in 0.24s ease-out both; }
+
+/* Words settle into the day they come back. */
+@keyframes settle {
+  from { transform: translateY(-12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.settle { animation: settle 0.22s cubic-bezier(0.2, 0, 0, 1) both; }

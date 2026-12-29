@@ -1,101 +1,42 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BOX_DAYS, DEFAULT_STATE, MASTERED_BOX, cleanState, dayStreak, isTaught, type AppState, type Settings, type WordStat } from "./state";
 import { daysBetween, todayKey } from "./utils";
 
-/**
- * Leitner-style review: each box waits longer before the word is due again (days).
- * A word only moves up when it is due, so reaching MASTERED_BOX takes at least a week.
- */
-const BOX_DAYS = [0, 1, 2, 4, 8, 16, 32];
-export const MASTERED_BOX = 4;
-
-export interface WordStat {
-  box: number;
-  due: number; // epoch ms
-  right: number;
-  wrong: number;
-  last: number;
-}
-
-/**
- * The learner has been asked about this word. Words that only appeared in a sentence or were
- * copied have a stat too (for review), but haven't been taught yet.
- */
-export function isTaught(stat: WordStat | undefined): boolean {
-  return !!stat && stat.right + stat.wrong > 0;
-}
-
-export interface Settings {
-  showPinyin: boolean;
-  toneColors: boolean;
-  sound: boolean;
-  rate: number;
-  theme: "system" | "light" | "dark";
-  dailyGoal: number;
-  /** Teach new words before asking about them. Unset = decided by how the learner started. */
-  teachFirst?: boolean;
-}
-
-export interface AppState {
-  xp: number;
-  dayXp: Record<string, number>;
-  streak: { count: number; last: string };
-  best: Record<string, number>;
-  gamesPlayed: number;
-  words: Record<string, WordStat>;
-  notebook: string[];
-  recent: string[];
-  /** First lesson: "" = not decided yet, "done" = finished it, "skipped" = already knows some Chinese. */
-  intro: "" | "done" | "skipped";
-  /** Where the learner is in the first lesson; "" = at the start. */
-  introStep: string;
-  /** How many times each character has been written correctly (guide lines fade as this grows). */
-  chars: Record<string, number>;
-  settings: Settings;
-}
-
-const DEFAULT_STATE: AppState = {
-  xp: 0,
-  dayXp: {},
-  streak: { count: 0, last: "" },
-  best: {},
-  gamesPlayed: 0,
-  words: {},
-  notebook: [],
-  recent: [],
-  intro: "",
-  introStep: "",
-  chars: {},
-  settings: { showPinyin: true, toneColors: true, sound: true, rate: 0.85, theme: "system", dailyGoal: 50 },
-};
+export { MASTERED_BOX, isTaught };
+export type { AppState, Settings, WordStat };
 
 const KEY = "learnii-zh-v1";
 
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<AppState>;
-    // Saved before the first lesson existed: anyone with progress has already started.
-    if (parsed.intro === undefined) {
-      const used = !!(parsed.xp || parsed.gamesPlayed || parsed.notebook?.length || Object.keys(parsed.words ?? {}).length);
-      parsed.intro = used ? "skipped" : "";
-    }
-    return { ...DEFAULT_STATE, ...parsed, settings: { ...DEFAULT_STATE.settings, ...parsed.settings } };
+    return raw ? cleanState(JSON.parse(raw)) : DEFAULT_STATE;
   } catch {
     return DEFAULT_STATE;
   }
 }
 
-/** The next review starts at 4 a.m., so "tomorrow" means after a night's sleep, not 24 hours. */
-function dueIn(days: number, now: number): number {
-  if (days <= 0) return now;
+/** The review day `now` belongs to starts at 4 a.m. */
+function dayStart(now: number): Date {
   const d = new Date(now);
   d.setHours(4, 0, 0, 0);
   if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+/** The next review starts at 4 a.m., so "tomorrow" means after a night's sleep, not 24 hours. */
+function dueIn(days: number, now: number): number {
+  if (days <= 0) return now;
+  const d = dayStart(now);
   d.setDate(d.getDate() + days);
   return d.getTime();
+}
+
+/** Nights until a word is due: 0 = today, 1 = tomorrow. */
+export function daysUntil(due: number, now = Date.now()): number {
+  return due <= now ? 0 : Math.max(1, Math.round((due - dayStart(now).getTime()) / 86400000));
 }
 
 const NEW_WORD: WordStat = { box: 0, due: 0, right: 0, wrong: 0, last: 0 };
@@ -104,7 +45,9 @@ interface Store {
   ready: boolean;
   state: AppState;
   todayXp: number;
-  /** Streak that is still alive today (0 if a day was missed). */
+  /** Today's date; changes at midnight even when the app stays open. */
+  today: string;
+  /** Days practised in a row, with days off allowed (see dayStreak). */
   streak: number;
   /** The learner had to recall this word. Only this can move a word up a box. */
   answer: (hanzi: string, correct: boolean) => void;
@@ -116,6 +59,12 @@ interface Store {
   finishGame: (bestKey: string, xp: number, score: number) => void;
   finishIntro: (how: "done" | "skipped") => void;
   setIntroStep: (step: string) => void;
+  /** A lesson was finished for the first time. */
+  finishLesson: () => void;
+  finishSound: (id: string, right: number) => void;
+  /** Replace all progress with a checked backup, or with what was there before one. */
+  restore: (next: AppState) => void;
+  noteBackup: (patch: Partial<Pick<AppState, "lastBackup" | "backupAskedAt">>) => void;
   /** Nothing has been done yet: show the first lesson. */
   isNew: boolean;
   teachFirst: boolean;
@@ -134,6 +83,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(DEFAULT_STATE);
   const [ready, setReady] = useState(false);
   const first = useRef(true);
+  const [hour, setHour] = useState("");
 
   useEffect(() => {
     setState(load());
@@ -152,6 +102,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       /* storage full or blocked — progress just won't persist */
     }
   }, [state, ready]);
+
+  // An app left open overnight: show the new day, and the words that became due.
+  useEffect(() => {
+    const check = () => setHour(`${todayKey()} ${new Date().getHours()}`);
+    check();
+    const timer = setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
 
   // Theme
   useEffect(() => {
@@ -223,6 +185,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const finishLesson = useCallback(() => {
+    setState((s) => {
+      const today = todayKey();
+      return { ...s, dayLessons: { ...s.dayLessons, [today]: (s.dayLessons[today] ?? 0) + 1 } };
+    });
+  }, []);
+
+  const finishSound = useCallback((id: string, right: number) => {
+    setState((s) => ({ ...s, sounds: { ...s.sounds, [id]: Math.max(s.sounds[id] ?? 0, right) } }));
+  }, []);
+
+  const restore = useCallback((next: AppState) => setState(next), []);
+
+  const noteBackup = useCallback((patch: Partial<Pick<AppState, "lastBackup" | "backupAskedAt">>) => setState((s) => ({ ...s, ...patch })), []);
+
   const toggleNotebook = useCallback((hanzi: string) => {
     setState((s) => ({
       ...s,
@@ -244,18 +221,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => {
     const today = todayKey();
-    const alive = state.streak.last && daysBetween(state.streak.last, today) <= 1 ? state.streak.count : 0;
     return {
       ready,
       state,
       todayXp: state.dayXp[today] ?? 0,
-      streak: alive,
+      today,
+      streak: dayStreak(state.dayXp, today),
       answer,
       practice,
       wroteChar,
       finishGame,
       finishIntro,
       setIntroStep,
+      finishLesson,
+      finishSound,
+      restore,
+      noteBackup,
       isNew: ready && state.intro === "" && state.xp === 0 && state.gamesPlayed === 0,
       teachFirst: state.settings.teachFirst ?? state.intro !== "skipped",
       toggleNotebook,
@@ -269,7 +250,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return !!w && w.due <= Date.now();
       },
     };
-  }, [state, ready, answer, practice, wroteChar, finishGame, finishIntro, setIntroStep, toggleNotebook, addRecent, clearRecent, updateSettings, resetAll]);
+    // `hour` is not read, but today and isDue change with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, ready, hour, answer, practice, wroteChar, finishGame, finishIntro, setIntroStep, finishLesson, finishSound, restore, noteBackup, toggleNotebook, addRecent, clearRecent, updateSettings, resetAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

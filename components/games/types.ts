@@ -8,6 +8,8 @@ export interface GameResult {
   score: number;
   /** Words the player got wrong. All of them are already in the review list. */
   wrong: Word[];
+  /** Every word of the round, when the result page should show when they come back. */
+  words?: Word[];
   note?: string;
   /** False when nothing was really played (quit at once, only looked at answers): no streak, no round. */
   active?: boolean;

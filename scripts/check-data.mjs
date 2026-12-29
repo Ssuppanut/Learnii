@@ -2,6 +2,8 @@
 //  - words: one pinyin syllable per character, no duplicates, stroke counts known
 //  - sentences: other accepted orders use exactly the same words, and a sentence whose time
 //    word can move in front of the subject lists that order
+//  - lessons: every word is in exactly one lesson
+//  - parts, look-alikes and pinyin lessons: characters, words and pinyin exist in the word list
 //  - tone game: no wrong option is a reading that people really use
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -38,7 +40,64 @@ for (const [file, level] of [["hsk1.ts", 1], ["hsk2.ts", 2]]) {
   }
 }
 
-for (const line of read("starter.ts")) for (const w of line.split(" ")) if (!words.has(w)) fail(`starter: ${w} is not in the word list`);
+// ---- lessons ----
+const { FIRST_LESSON } = await import(asModule(text("data/starter.ts")));
+const inLesson = new Map();
+const place = (w, where) => {
+  if (!words.has(w)) fail(`lessons: ${w} in ${where} is not in the word list`);
+  if (inLesson.has(w)) fail(`lessons: ${w} is in ${where} and in ${inLesson.get(w)}`);
+  inLesson.set(w, where);
+};
+for (const w of FIRST_LESSON) place(w, "the first lesson");
+const lessonLines = read("lessons.ts");
+lessonLines.forEach((line, i) => {
+  const [title, list, extra] = line.split("|");
+  if (!title || !list || extra !== undefined) return fail(`lessons: bad line "${line}"`);
+  const ws = list.split(" ");
+  if (ws.length < 5 || ws.length > 6) fail(`lessons: lesson ${i + 1} has ${ws.length} words`);
+  for (const w of ws) place(w, `lesson ${i + 1}`);
+  const level = i < 30 ? 1 : 2;
+  for (const w of ws) if (words.get(w) && words.get(w).level !== level) fail(`lessons: ${w} in lesson ${i + 1} is not HSK ${level}`);
+});
+for (const w of words.keys()) if (!inLesson.has(w)) fail(`lessons: ${w} is in no lesson`);
+
+// ---- parts and look-alikes ----
+const allChars = new Set([...words.keys()].join(""));
+const seenParts = new Set();
+for (const line of read("parts.ts")) {
+  const [char, meaning, sound, hint, extra] = line.split("|");
+  const bad = (msg) => fail(`parts: ${msg} in "${line}"`);
+  if (hint === undefined || extra !== undefined) bad("wrong number of fields");
+  if (!allChars.has(char)) bad("character not in the word list");
+  if (seenParts.has(char)) bad("character listed twice");
+  seenParts.add(char);
+  if (!meaning && !sound) bad("no parts");
+  for (const m of meaning.split(" ").filter(Boolean)) if (!/^\p{Script=Han}=[\u0e00-\u0e7f]+$/u.test(m)) bad(`bad part "${m}"`);
+  if (sound && !/^\p{Script=Han} [a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+$/u.test(sound)) bad("bad sound part");
+}
+const seenAlike = new Set();
+for (const line of read("lookalikes.ts")) {
+  const [chars, note] = line.split("|");
+  if (!note || chars.split(" ").length < 2) fail(`lookalikes: bad line "${line}"`);
+  for (const c of chars.split(" ")) {
+    if (!allChars.has(c)) fail(`lookalikes: ${c} is not in the word list`);
+    if (seenAlike.has(c)) fail(`lookalikes: ${c} is in two groups`);
+    seenAlike.add(c);
+  }
+}
+
+// ---- pinyin lessons ----
+const { SOUND_LESSONS } = await import(asModule(text("data/sounds.ts")));
+for (const l of SOUND_LESSONS) {
+  if (!/^[a-z]+$/.test(l.id) || !(l.after >= 1 && l.after <= lessonLines.length)) fail(`sounds: bad id or place for "${l.title}"`);
+  for (const x of [...l.groups.flatMap((g) => g.items), ...l.questions]) {
+    const plain = x.py.replace(/[[\]]/g, "");
+    if (!words.has(x.zh)) fail(`sounds: ${x.zh} is not in the word list`);
+    else if (pinyin.joinSyllables(words.get(x.zh).syl) !== plain) fail(`sounds: ${x.zh} is written ${plain}`);
+    if (!/^[^[\]]*\[[^[\]]+\][^[\]]*$/.test(x.py)) fail(`sounds: ${x.py} needs one part in brackets`);
+  }
+  for (const q of l.questions) if (!q.options[q.answer] || new Set(q.options).size !== q.options.length) fail(`sounds: bad options for ${q.zh}`);
+}
 
 // ---- sentences ----
 const TIME = ["今天", "明天", "昨天", "今年", "去年", "每天", "早上", "上午", "中午", "下午", "晚上"];
@@ -129,6 +188,7 @@ for (const [hanzi, { syl }] of words) {
 }
 
 console.log(`${words.size} words checked, ${read("sentences.ts").length} sentences with ${altCount} other correct orders.`);
+console.log(`${lessonLines.length} lessons + the first one hold ${inLesson.size} words. ${seenParts.size} characters with parts, ${seenAlike.size} look-alikes, ${SOUND_LESSONS.length} pinyin lessons.`);
 console.log(`tone game: ${quizzable} words, ${options} wrong options checked. Not asked: ${skipped.join(" ")}`);
 if (errors) {
   console.error(`${errors} problem(s) found`);

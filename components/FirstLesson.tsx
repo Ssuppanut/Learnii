@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FIRST_LESSON } from "@/lib/data/starter";
 import { playCorrect, playFinish, playWrong } from "@/lib/sound";
 import { speak, useVoiceStatus } from "@/lib/speech";
@@ -13,6 +13,7 @@ import { WORD_MAP, type Word } from "@/lib/words";
 import { CharPad } from "./CharPad";
 import { Pinyin } from "./Hanzi";
 import { Icon } from "./icons";
+import { Page } from "./LessonPage";
 import { SpeakButton } from "./SpeakButton";
 import { ToneLine } from "./ToneLine";
 import { WordCard } from "./games/TeachWords";
@@ -177,24 +178,10 @@ function Lesson() {
           </ul>
           <p className="mt-5 leading-relaxed">
             {due === 0 ? "พรุ่งนี้หน้าแรกจะชวนทบทวนคำเหล่านี้" : `${due} คำที่ยังไม่แม่น หน้าแรกจะชวนทบทวนอีกครั้งวันนี้${due < WORDS5.length ? " คำที่เหลือจะกลับมาพรุ่งนี้" : ""}`} การเว้นวันแล้วนึกอีกครั้งช่วยให้จำได้นานกว่าท่องรวดเดียว</p>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">คำต่อไปมาจาก HSK 1 ซึ่งเป็นระดับแรกของข้อสอบวัดระดับภาษาจีน แอปจะสอนทีละ 5 คำก่อนถามทุกครั้ง</p>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">บทต่อไปรออยู่ที่หน้าแรก บทละ 5 คำ เริ่มจาก HSK 1 ซึ่งเป็นระดับแรกของข้อสอบวัดระดับภาษาจีน</p>
         </Page>
       )}
     </div>
-  );
-}
-
-function Page({ title, children, action, onNext, disabled }: { title: string; children: ReactNode; action: string; onNext: () => void; disabled?: boolean }) {
-  return (
-    <>
-      <h1 className="mt-3 text-2xl font-bold">{title}</h1>
-      <div className="flex flex-1 flex-col justify-center py-5">{children}</div>
-      <div className="sticky bottom-0 -mx-5 bg-paper px-5 pb-6 pt-3">
-        <button onClick={onNext} disabled={disabled} className="btn-primary w-full py-4 text-lg">
-          {action}
-        </button>
-      </div>
-    </>
   );
 }
 

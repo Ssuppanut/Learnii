@@ -45,7 +45,7 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
         const results = Array.from(firstTry.current.entries());
         const correct = results.filter(([, k]) => k).length;
         const wrong = words.filter((w) => firstTry.current.get(w.hanzi) === false);
-        onFinish({ correct, total, xp: total * 5, score: correct * 10, wrong, note: wrong.length ? "คำที่ยังจำไม่ได้จะกลับมาให้ทบทวนเร็วขึ้น" : undefined });
+        onFinish({ correct, total, xp: total * 5, score: correct * 10, wrong, words: words.slice(0, total), note: wrong.length ? "คำที่ยังจำไม่ได้จะกลับมาให้ทบทวนเร็วขึ้น" : undefined });
         return;
       }
       setQueue(nextQueue);

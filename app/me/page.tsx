@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BackupCard } from "@/components/BackupCard";
 import { Icon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { SpeakButton } from "@/components/SpeakButton";
@@ -37,7 +38,7 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; o
 }
 
 export default function MePage() {
-  const { state, streak, teachFirst, updateSettings, resetAll, setIntroStep } = useStore();
+  const { state, streak, today, teachFirst, updateSettings, resetAll, setIntroStep } = useStore();
   const s = state.settings;
   const voice = useVoiceStatus();
   const set = (patch: Partial<Settings>) => updateSettings(patch);
@@ -63,7 +64,7 @@ export default function MePage() {
         {[
           { val: mastered, label: "คำที่จำได้แล้ว" },
           { val: learned, label: "คำที่เคยฝึก" },
-          { val: streak, label: "วันติดต่อกัน" },
+          { val: Object.keys(state.dayXp).length, label: "วันที่ฝึกทั้งหมด" },
           { val: state.xp, label: "XP ทั้งหมด" },
         ].map((x) => (
           <div key={x.label} className="flex items-baseline justify-between border-b border-line py-2">
@@ -91,13 +92,14 @@ export default function MePage() {
                   title={`${d.xp} XP`}
                 />
               </div>
-              <span className={cx("mt-1 text-xs", d.key === todayKey() ? "font-bold text-ink" : "text-ink-soft")}>{d.label}</span>
+              <span className={cx("mt-1 text-xs", d.key === today ? "font-bold text-ink" : "text-ink-soft")}>{d.label}</span>
             </div>
           ))}
           {/* Goal line */}
           <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink-faint" style={{ top: 16 + CHART_H * (1 - s.dailyGoal / maxXp) }} />
         </div>
         <p className="mt-2 text-xs text-ink-soft">เส้นประคือเป้าหมาย {s.dailyGoal} XP แท่งสีเขียวคือวันที่ทำครบ</p>
+        <p className="mt-1 text-xs text-ink-soft">{streak >= 2 && <b className="text-ink">ฝึกต่อเนื่อง {streak} วัน </b>}หยุดได้ 2 วันในทุก 7 วัน โดยยังนับต่อเนื่อง</p>
       </section>
 
       <section className="mx-4 mt-6">
@@ -121,6 +123,12 @@ export default function MePage() {
             </li>
           ))}
         </ul>
+        <Link href="/sounds" className="mt-1 flex min-h-[48px] items-center justify-between border-t border-line font-medium">
+          <span>
+            อ่านพินอินให้ถูก <span className="text-sm font-normal text-ink-soft">4 บท บทละ 2 นาที</span>
+          </span>
+          <Icon name="right" size={18} className="text-ink-faint" />
+        </Link>
       </section>
 
       <section className="mx-4 mt-6">
@@ -180,14 +188,13 @@ export default function MePage() {
         </div>
       </section>
 
+      <BackupCard />
+
       <section className="mx-4 mt-6">
         <div className="card p-4">
           <Link href="/start" onClick={() => state.introStep === "end" && setIntroStep("")} className="mb-2 flex min-h-[44px] items-center justify-between font-medium">
             เรียนบทแรกอีกครั้ง <Icon name="right" size={18} className="text-ink-faint" />
           </Link>
-          <p className="text-sm text-ink-soft">
-            ความคืบหน้าทั้งหมดถูกเก็บไว้ในเครื่องนี้เท่านั้น ไม่มีการส่งข้อมูลออกไป
-          </p>
           <button
             onClick={() => {
               if (confirm("ลบความคืบหน้า สถิติ และสมุดคำทั้งหมด? (การตั้งค่าจะยังอยู่)")) resetAll();
@@ -198,6 +205,13 @@ export default function MePage() {
           </button>
         </div>
       </section>
+
+      <p className="mx-4 mt-6 text-sm text-ink-soft">
+        ข้อมูลลำดับขีดจาก Make Me a Hanzi และ Arphic Technology แสดงด้วย Hanzi Writer (MIT)
+        <Link href="/credits" className="flex min-h-[44px] items-center font-medium underline underline-offset-4">
+          เครดิตและสัญญาอนุญาต
+        </Link>
+      </p>
     </div>
   );
 }

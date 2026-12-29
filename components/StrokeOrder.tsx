@@ -30,7 +30,8 @@ export function StrokeChar({ char, size = 120, autoPlay }: { char: string; size?
         charDataLoader,
         onLoadCharDataError: () => !cancelled && setFailed(true),
       });
-      if (autoPlay) writer.current.animateCharacter();
+      // Drawn by script, so the reduced-motion rule in globals.css can't stop it.
+      if (autoPlay && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) writer.current.animateCharacter();
     });
     return () => {
       cancelled = true;

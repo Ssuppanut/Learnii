@@ -23,12 +23,20 @@ function tilesFor(s: Sentence): Tile[] {
   return order;
 }
 
-export function SentenceGame({ count, level, onProgress, onFinish }: GameProps) {
+interface Props extends GameProps {
+  /** Ask about these instead of a random set. */
+  only?: Sentence[];
+  title?: string;
+  lastLabel?: string;
+}
+
+export function SentenceGame({ count, level, onProgress, onFinish, only, title = "เรียงคำให้เป็นประโยค", lastLabel = "ดูผลลัพธ์" }: Props) {
   const { state, teachFirst, practice } = useStore();
   const sentences = useMemo(() => {
+    if (only) return only;
     const pool = SENTENCE_LIST.filter((s) => level === null || s.level === level);
     return sample(pool, Math.min(count, pool.length));
-  }, [count, level]);
+  }, [count, level, only]);
   const total = sentences.length;
 
   const [i, setI] = useState(0);
@@ -91,7 +99,7 @@ export function SentenceGame({ count, level, onProgress, onFinish }: GameProps) 
 
   return (
     <div className="px-4 pb-56 pt-2">
-      <p className="font-semibold text-ink-soft">เรียงคำให้เป็นประโยค</p>
+      <p className="font-semibold text-ink-soft">{title}</p>
       <p key={i} className="mt-2 text-xl font-semibold leading-snug">
         {s.meaning}
       </p>
@@ -176,7 +184,7 @@ export function SentenceGame({ count, level, onProgress, onFinish }: GameProps) 
       )}
 
       {locked && (
-        <Feedback correct={!!checked} title={checked ? undefined : "ยังไม่ตรงกับลำดับที่ใช้ทั่วไป"} onNext={next} nextLabel={i + 1 >= total ? "ดูผลลัพธ์" : "ต่อไป"}>
+        <Feedback correct={!!checked} title={checked ? undefined : "ยังไม่ตรงกับลำดับที่ใช้ทั่วไป"} onNext={next} nextLabel={i + 1 >= total ? lastLabel : "ต่อไป"}>
           <div className="flex items-start gap-2">
             <div className="flex-1">
               {usual && <p className="text-sm text-ink-soft">เรียงแบบที่ตอบก็ถูก อีกแบบที่ใช้กันคือ</p>}

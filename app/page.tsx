@@ -8,9 +8,11 @@ import { Hanzi } from "@/components/Hanzi";
 import { Icon } from "@/components/icons";
 import { Term } from "@/components/Term";
 import { WordSheet } from "@/components/WordSheet";
-import { GAMES, bestOf, nextNewWords, reviewWords, type GameId } from "@/lib/games";
+import { GAMES, bestOf, reviewWords, type GameId } from "@/lib/games";
+import { LESSONS, LESSONS_PER_DAY, newWords, nextLesson } from "@/lib/lessons";
+import { weekDays } from "@/lib/state";
 import { MASTERED_BOX, isTaught, useStore } from "@/lib/store";
-import { cx } from "@/lib/utils";
+import { cx, daysBetween } from "@/lib/utils";
 import { WORDS, byLevel, wordOfTheDay, type Word } from "@/lib/words";
 
 const SHORTCUTS: GameId[] = ["flashcards", "pinyin", "sentence"];
@@ -69,47 +71,159 @@ function FirstVisit() {
       <button onClick={() => finishIntro("skipped")} className="mt-1 min-h-[48px] w-full font-medium text-ink-soft underline underline-offset-4">
         เคยเรียนมาแล้ว ข้ามไปหน้าหลัก
       </button>
+      <Link href="/me#backup" className="flex min-h-[44px] items-center justify-center text-sm text-ink-soft underline underline-offset-4">
+        มีไฟล์สำรองอยู่แล้ว
+      </Link>
+    </div>
+  );
+}
+
+/** Review rounds are this long; more than this at once is offered in pieces. */
+const REVIEW_ROUND = 10;
+/** Days without practice before the home page starts gently again. */
+const AWAY_DAYS = 3;
+
+interface Task {
+  chars: string[];
+  title: string;
+  text: string;
+  action: string;
+  href: string;
+  other: { label: string; href: string };
+}
+
+/** The one thing to do now. */
+function useTask(away: boolean): Task {
+  const { state, today } = useStore();
+  const due = reviewWords(state);
+  const lesson = nextLesson(state);
+  const charsOf = (words: Word[]) => Array.from(new Set(words.flatMap((w) => [...w.hanzi]))).slice(0, 5);
+  const all = { label: "ดูบทเรียนทั้งหมด", href: "/lessons" };
+
+  if (due.length > 0) {
+    const many = due.length > REVIEW_ROUND;
+    return {
+      chars: charsOf(due),
+      title: many ? `ทบทวน ${REVIEW_ROUND} คำก่อน` : `ถึงเวลาทบทวน ${due.length} คำ`,
+      text: !many
+        ? "ทบทวนตอนที่กำลังจะลืม ช่วยให้จำได้นานขึ้น"
+        : away
+          ? `เริ่มจาก ${REVIEW_ROUND} คำที่ใกล้ลืมที่สุด ที่เหลือค่อยทำวันอื่น`
+          : `ยังมีอีก ${due.length - REVIEW_ROUND} คำ ไม่ต้องทำหมดวันนี้`,
+      action: "เริ่มทบทวน",
+      href: "/games/flashcards?source=review",
+      other: lesson ? { label: `เรียนบทที่ ${lesson.n} แทน`, href: `/lesson?id=${lesson.n}` } : all,
+    };
+  }
+  if (!lesson) {
+    return {
+      chars: charsOf(LESSONS[LESSONS.length - 1].words),
+      title: "เรียนครบทุกบทแล้ว",
+      text: "รอบทบทวนครั้งหน้าจะขึ้นที่นี่",
+      action: "เล่นเกม",
+      href: "/games",
+      other: all,
+    };
+  }
+  if ((state.dayLessons[today] ?? 0) >= LESSONS_PER_DAY) {
+    const known = WORDS.filter((w) => isTaught(state.words[w.hanzi]));
+    return {
+      chars: charsOf([...known].sort((a, b) => state.words[b.hanzi].last - state.words[a.hanzi].last)),
+      title: "วันนี้เรียนคำใหม่พอแล้ว",
+      text: "พรุ่งนี้คำเหล่านี้จะกลับมาให้ทบทวน ถ้ายังอยากเล่น ลองฝึกคำที่เรียนแล้ว",
+      action: "เล่นกับคำที่เรียนแล้ว",
+      href: `/games/${known.length >= 5 ? "match" : "flashcards"}?source=learned`,
+      other: { label: "เรียนบทต่อไป", href: `/lesson?id=${lesson.n}` },
+    };
+  }
+  const fresh = newWords(lesson, state).length;
+  return {
+    chars: charsOf(lesson.words),
+    title: `บทที่ ${lesson.n} ${lesson.title}`,
+    text: fresh < lesson.words.length ? `คำใหม่ ${fresh} คำ ที่เหลือเคยเรียนแล้ว` : `คำใหม่ ${fresh} คำ ราว 4 นาที`,
+    action: `เริ่มบทที่ ${lesson.n}`,
+    href: `/lesson?id=${lesson.n}`,
+    other: all,
+  };
+}
+
+/** Monday to Sunday: a filled dot for a day with practice, a ring around today. */
+function Week() {
+  const { state, today, streak } = useStore();
+  const days = weekDays(today);
+  const count = days.filter((d) => d in state.dayXp).length;
+  return (
+    <div className="shrink-0 text-right">
+      <div className="flex justify-end gap-1" role="img" aria-label={`สัปดาห์นี้ฝึกแล้ว ${count} วัน`}>
+        {days.map((d, i) => (
+          <span key={d} className="flex w-[18px] flex-col items-center text-[11px] leading-4 text-ink-soft" aria-hidden>
+            <span className={cx("flex h-4 w-4 items-center justify-center rounded-full", d === today && "ring-[1.5px] ring-ink-soft")}>
+              <span className={cx("h-2.5 w-2.5 rounded-full", d in state.dayXp ? "bg-brand" : "bg-line")} />
+            </span>
+            {["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"][i]}
+          </span>
+        ))}
+      </div>
+      <p className="mt-0.5 text-sm font-semibold text-ink-soft">{streak >= 2 ? `ฝึกต่อเนื่อง ${streak} วัน` : count > 0 ? `สัปดาห์นี้ฝึกแล้ว ${count} วัน` : "วันนี้เริ่มสั้น ๆ ก็พอ"}</p>
+    </div>
+  );
+}
+
+const BACKUP_FROM = 20;
+const BACKUP_DAYS = 30;
+
+/** One quiet line, once a month at most, for someone who has something to lose. */
+function BackupHint() {
+  const { state, today, noteBackup } = useStore();
+  const old = (d: string) => !d || Math.abs(daysBetween(d, today)) >= BACKUP_DAYS;
+  const known = Object.values(state.words).filter(isTaught).length;
+  if (known < BACKUP_FROM || !old(state.lastBackup) || !old(state.backupAskedAt)) return null;
+  return (
+    <div className="mt-4 flex items-center border-t border-line text-sm">
+      <Link href="/me#backup" className="flex min-h-[44px] flex-1 items-center text-ink-soft underline underline-offset-4">
+        เก็บไฟล์สำรองไว้ไหม? ใช้เวลาไม่ถึงนาที
+      </Link>
+      <button onClick={() => noteBackup({ backupAskedAt: today })} aria-label="ปิดคำแนะนำเรื่องไฟล์สำรอง" className="-mr-3 flex h-11 w-11 items-center justify-center text-ink-soft">
+        <Icon name="x" size={18} />
+      </button>
     </div>
   );
 }
 
 function Today() {
-  const { state, todayXp, streak, teachFirst } = useStore();
+  const { state, today, todayXp } = useStore();
   const [open, setOpen] = useState<Word | null>(null);
   const wotd = useMemo(() => wordOfTheDay(), []);
-  const due = reviewWords(state);
+  const lastDay = Object.keys(state.dayXp).sort().pop();
+  const away = !!lastDay && daysBetween(lastDay, today) > AWAY_DAYS;
+  const task = useTask(away);
   const goal = state.settings.dailyGoal;
-  const nextLevel = byLevel(1).some((w) => !isTaught(state.words[w.hanzi])) ? 1 : 2;
-  const upcoming = due.length > 0 ? due : nextNewWords(byLevel(nextLevel), 5, state);
-  const chars = Array.from(new Set(upcoming.flatMap((w) => [...w.hanzi]))).slice(0, 5);
-  const doneToday = todayXp >= goal;
+  const doneToday = todayXp >= goal || (state.dayLessons[today] ?? 0) > 0;
 
   return (
     <div className="px-4 pt-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{greeting()}</h1>
-        <p className="flex items-center gap-1 text-sm font-semibold text-ink-soft">
-          <Icon name="flame" size={18} className={streak > 0 ? "text-brand" : "text-ink-faint"} fill="currentColor" strokeWidth={0} /> ต่อเนื่อง {streak} วัน
-        </p>
+      <header className="flex items-start justify-between gap-3">
+        <h1 className="text-2xl font-bold leading-tight">{away ? "ยินดีที่กลับมา" : greeting()}</h1>
+        <Week />
       </header>
 
       {/* The one thing to do next */}
       <section className="mt-4">
-        <PracticeRow chars={chars} />
-        <h2 className="mt-4 text-xl font-bold">
-          {due.length > 0 ? `ถึงเวลาทบทวน ${due.length} คำ` : upcoming.length === 0 ? "ฝึกครบทุกคำแล้ว" : teachFirst ? `เรียนคำใหม่ ${upcoming.length} คำ` : `ฝึกคำ HSK ${nextLevel}`}
-        </h2>
-        <p className="mt-0.5 text-ink-soft">
-          {due.length > 0 ? "ทบทวนตอนที่กำลังจะลืม ช่วยให้จำได้นานขึ้น" : upcoming.length > 0 ? (teachFirst ? `คำชุดถัดไปของ HSK ${nextLevel} สอนก่อนแล้วค่อยถาม` : "ทายความหมายจากตัวอักษร รอบละ 10 ข้อ") : "เล่นเกมเพื่อฝึกต่อได้เลย รอบทบทวนครั้งหน้าจะขึ้นที่นี่"}
-        </p>
-        <Link href={due.length > 0 ? "/games/flashcards?source=review" : `/games/meaning?source=hsk${nextLevel}`} className="btn-primary mt-3 w-full py-4 text-lg">
-          {due.length > 0 ? "เริ่มทบทวน" : upcoming.length > 0 && teachFirst ? "เริ่มเรียน" : "เริ่มเล่น"}
+        <PracticeRow chars={task.chars} />
+        <h2 className="mt-4 text-xl font-bold">{task.title}</h2>
+        <p className="mt-0.5 text-ink-soft">{task.text}</p>
+        <Link href={task.href} className="btn-primary mt-3 w-full py-4 text-lg">
+          {task.action}
         </Link>
-        <div className="mt-4 flex items-center gap-3 text-sm text-ink-soft">
+        <Link href={task.other.href} className="mt-1 flex min-h-[44px] items-center justify-center font-medium text-ink-soft underline underline-offset-4">
+          {task.other.label}
+        </Link>
+        <div className="mt-2 flex items-center gap-3 text-sm text-ink-soft">
           <span className="shrink-0">เป้าหมายวันนี้</span>
-          <ProgressBar value={todayXp / goal} className="flex-1" color="bg-jade" />
-          <span className={cx("shrink-0", doneToday && "font-semibold text-jade")}>{doneToday ? `ครบแล้ว ${todayXp} XP` : `${todayXp} / ${goal} XP`}</span>
+          <ProgressBar value={doneToday ? 1 : todayXp / goal} className="flex-1" color="bg-jade" />
+          <span className={cx("shrink-0", doneToday && "font-semibold text-jade")}>{doneToday ? "วันนี้ครบแล้ว" : `${todayXp} / ${goal} XP`}</span>
         </div>
+        <BackupHint />
       </section>
 
       <button onClick={() => setOpen(wotd)} className="mt-6 flex w-full items-center gap-4 rounded-2xl bg-[#b8322a] p-4 text-left text-white">

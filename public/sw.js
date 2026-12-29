@@ -3,11 +3,12 @@
 //  - after activation: stroke-order data, in the background
 //  - page navigations: network first, then the cached page, then an "offline" message
 //  - app assets, fonts and stroke-order data: cache first, refresh in background
-const CACHE = "learnii-zh-v2";
+const CACHE = "learnii-zh-v3";
 const PAGES = [
-  "/", "/start", "/dictionary", "/games", "/notebook", "/me", "/games/storm",
+  "/", "/start", "/lessons", "/lesson", "/sounds", "/credits", "/dictionary", "/games", "/notebook", "/me", "/games/storm",
   "/games/flashcards", "/games/meaning", "/games/reverse", "/games/listening",
   "/games/pinyin", "/games/match", "/games/sentence", "/games/writing",
+  "/strokes/ARPHICPL.TXT",
 ];
 const FILES = ["/manifest.webmanifest", "/icon.svg"];
 const CACHEABLE_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net"];
@@ -53,11 +54,21 @@ self.addEventListener("install", (event) => {
   );
 });
 
+/** Stroke data never changes: take it over from the previous version instead of downloading it again. */
+async function keepStrokes(old) {
+  const [from, to] = await Promise.all([caches.open(old), caches.open(CACHE)]);
+  for (const req of await from.keys()) {
+    if (!/\/strokes\/[0-9a-f]+\.json$/.test(req.url) || (await to.match(req))) continue;
+    const res = await from.match(req);
+    if (res) await to.put(req, res);
+  }
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith("learnii-zh-")).map((k) => keepStrokes(k).catch(() => {}).then(() => caches.delete(k)))))
       .then(() => self.clients.claim())
   );
 });
