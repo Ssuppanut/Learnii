@@ -1,4 +1,4 @@
-import type { AppState } from "./store";
+import { isTaught, type AppState } from "./store";
 import { STARTER } from "./data/starter";
 import { canQuizTone } from "./pinyin";
 import { WORDS, WORD_MAP, byLevel, type Word } from "./words";
@@ -102,21 +102,24 @@ export function pickWords(pool: Word[], n: number, state: AppState): Word[] {
 /** New words introduced per round while learning from zero. */
 export const NEW_PER_ROUND = 5;
 
+/** The same for the notebook and the review list, which the learner chose or has met before. */
+export const NEW_PER_OWN_ROUND = 10;
+
 const STARTER_RANK = new Map(STARTER.trim().split(/\s+/).map((h, i) => [h, i]));
 
-/** Words not seen yet, easiest first. */
+/** Words not taught yet, easiest first. */
 export function nextNewWords(pool: Word[], n: number, state: AppState): Word[] {
   return pool
-    .filter((w) => !state.words[w.hanzi])
+    .filter((w) => !isTaught(state.words[w.hanzi]))
     .map((w, i) => ({ w, r: STARTER_RANK.get(w.hanzi) ?? 1000 + i }))
     .sort((a, b) => a.r - b.r)
     .slice(0, n)
     .map((x) => x.w);
 }
 
-/** A round for a beginner: a few new words to be taught first, the rest already seen. */
+/** A round for a beginner: a few new words to be taught first, the rest already taught. */
 export function pickTaughtWords(pool: Word[], n: number, state: AppState): { words: Word[]; fresh: Word[] } {
-  const seen = pool.filter((w) => state.words[w.hanzi]);
+  const seen = pool.filter((w) => isTaught(state.words[w.hanzi]));
   const fresh = nextNewWords(pool, Math.min(n, NEW_PER_ROUND), state);
   return { words: [...fresh, ...pickWords(seen, n - fresh.length, state)], fresh };
 }

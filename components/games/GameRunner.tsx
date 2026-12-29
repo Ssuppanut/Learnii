@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { GAME_MAP, NEW_PER_ROUND, SOURCES, gamePool, nextNewWords, pickTaughtWords, pickWords, type GameId, type Source } from "@/lib/games";
+import { GAME_MAP, NEW_PER_OWN_ROUND, NEW_PER_ROUND, SOURCES, gamePool, nextNewWords, pickTaughtWords, pickWords, type GameId, type Source } from "@/lib/games";
 import { playFinish } from "@/lib/sound";
 import { useVoiceStatus } from "@/lib/speech";
-import { useStore } from "@/lib/store";
+import { isTaught, useStore } from "@/lib/store";
 import { useBackGuard } from "@/lib/useBackGuard";
 import { cx, shuffle } from "@/lib/utils";
 import { SENTENCE_LIST, type Word } from "@/lib/words";
@@ -113,7 +113,13 @@ export function GameRunner({ id }: { id: GameId }) {
       news = r.fresh;
     } else {
       picked = pickWords(pool, Math.min(n, pool.length), state);
-      if (teachFirst) news = picked.filter((w) => !state.words[w.hanzi]).slice(0, 10);
+      if (teachFirst) {
+        // Never ask about a word that hasn't been taught: extra new words wait for the next round.
+        const untaught = picked.filter((w) => !isTaught(state.words[w.hanzi]));
+        news = untaught.slice(0, NEW_PER_OWN_ROUND);
+        const later = new Set(untaught.slice(NEW_PER_OWN_ROUND));
+        picked = picked.filter((w) => !later.has(w));
+      }
     }
     setWords(picked);
     setFresh(news);
@@ -171,8 +177,8 @@ export function GameRunner({ id }: { id: GameId }) {
   // Setup screen
   const teaching = teachFirst && !game.usesSentences;
   const newCount = teaching && LEVEL_SOURCES.includes(source) ? nextNewWords(pool, NEW_PER_ROUND, state).length : 0;
-  const seenCount = pool.filter((w) => state.words[w.hanzi]).length;
-  const roundWords = teaching && LEVEL_SOURCES.includes(source) ? newCount + seenCount : pool.length;
+  const seenCount = pool.filter((w) => isTaught(state.words[w.hanzi])).length;
+  const roundWords = !teaching ? pool.length : seenCount + (LEVEL_SOURCES.includes(source) ? newCount : Math.min(NEW_PER_OWN_ROUND, pool.length - seenCount));
   const asked = id === "match" || game.usesSentences ? null : Math.min(count, roundWords);
   const best = state.best[`${id}:${id === "match" ? count * 5 : (asked ?? count)}`] ?? 0;
   const oldBest = state.best[id] ?? 0;

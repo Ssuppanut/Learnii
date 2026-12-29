@@ -83,17 +83,39 @@ for (const line of read("readings.ts")) {
   if (!syl) fail(`readings: ${w} has no syllable ${i}`);
   else if (!/^[1-4](,[1-4])*$/.test(tones) || tones.split(",").includes(String(pinyin.toneOf(syl)))) fail(`readings: bad tones in "${line}"`);
 }
+// How tones sound when spoken, worked out separately from lib/pinyin.ts: 3+3 is said 2+3, and in
+// a longer run of 3s the earlier ones may be 2 or 3.
+const spoken = (tones) => {
+  const [t, ...rest] = tones;
+  if (t === undefined) return [""];
+  const heads = t === 3 && rest[0] === 3 ? (rest[1] === 3 ? ["2", "3"] : ["2"]) : [String(t)];
+  return heads.flatMap((h) => spoken(rest).map((r) => h + r));
+};
 let quizzable = 0;
 let options = 0;
 const skipped = [];
 for (const [hanzi, { syl }] of words) {
   const { one, two } = pinyin.allToneVariants(hanzi, syl);
   const real = syl.join(" ").toLowerCase();
+  // Which reading makes each sound. Every option is compared with the answer, with the word's
+  // other accepted readings, and with every other option that could be shown beside it.
+  const sounds = new Map();
+  let right = [[]];
+  syl.forEach((s, i) => {
+    const own = pinyin.toneOf(s);
+    const ok = own === 5 ? [5] : pinyin.acceptedTones(hanzi, syl, i);
+    right = right.flatMap((r) => ok.map((x) => [...r, x]));
+  });
+  for (const r of right) for (const f of spoken(r)) sounds.set(f, "the answer");
   for (const v of [...one, ...two]) {
     options++;
     const t = v.map(pinyin.toneOf);
     const where = `tone game: ${hanzi} offers ${v.join(" ")} as wrong`;
     if (v.join(" ") === real) fail(`${where}, but it is the answer`);
+    for (const f of spoken(t)) {
+      if (sounds.has(f) && sounds.get(f) !== v) fail(`${where}, but it sounds like ${typeof sounds.get(f) === "string" ? sounds.get(f) : sounds.get(f).join(" ")}`);
+      else sounds.set(f, v);
+    }
     syl.forEach((s, i) => {
       const own = pinyin.toneOf(s);
       if (own === 5 && t[i] !== 5) fail(`${where}, but it only spells out a neutral tone`);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { GameMeta } from "@/lib/games";
 import { useStore } from "@/lib/store";
+import { useTapGuard } from "@/lib/useTapGuard";
 import { Icon } from "../icons";
 import { WordRow } from "../WordRow";
 import { WordSheet } from "../WordSheet";
@@ -13,12 +14,13 @@ import type { GameResult } from "./types";
 export function Results({ game, result, record, onAgain, onSetup }: { game: GameMeta; result: GameResult; record: boolean; onAgain: () => void; onSetup: () => void }) {
   const { todayXp, streak, toggleNotebook, inNotebook } = useStore();
   const [open, setOpen] = useState<Word | null>(null);
+  const ignoreEarlyTaps = useTapGuard();
   const pct = result.total ? Math.round((result.correct / result.total) * 100) : 0;
   const praise = pct >= 90 ? { zh: "太棒了！", th: "ยอดเยี่ยม!" } : pct >= 70 ? { zh: "很好！", th: "ดีมาก!" } : pct >= 40 ? { zh: "加油！", th: "สู้ ๆ นะ!" } : { zh: "再试试！", th: "ลองอีกครั้ง!" };
   const unsaved = result.wrong.filter((w) => !inNotebook(w.hanzi));
 
   return (
-    <div className="flex min-h-dvh flex-col px-4 pb-8 pt-10">
+    <div onClickCapture={ignoreEarlyTaps} className="flex min-h-dvh flex-col px-4 pb-8 pt-10">
       <div className="text-center">
         <p className="font-hanserif text-5xl font-bold text-brand" lang="zh-CN">
           {praise.zh}

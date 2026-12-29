@@ -187,7 +187,7 @@ export function InkStorm() {
 
   const best = bestOf("storm", state);
   return (
-    <div className="on-night relative flex min-h-dvh flex-col overflow-hidden text-[#f4ead2]" style={{ background: SKY }}>
+    <div className="on-night relative flex min-h-dvh flex-col overflow-clip text-[#f4ead2]" style={{ background: SKY }}>
       <Stars />
       <div className="relative z-10 flex items-center justify-between px-4 py-2">
         <Link href="/games" aria-label="กลับ" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10">
@@ -200,13 +200,13 @@ export function InkStorm() {
         )}
       </div>
 
-      <div className="relative z-10 max-w-[16rem] px-5 pt-1">
+      <div className="relative z-10 max-w-[min(16rem,calc(100%-6.5rem))] pl-5 pt-1">
         <h1 className="text-3xl font-bold">ฝนอักษร</h1>
         <p className="mt-1 text-sm leading-relaxed text-[#f4ead2]/85">ตัวอักษรตกจากฟ้า เขียนตัวที่มีกรอบสว่างลงบนกระดาษให้เสร็จก่อนถึงกำแพง</p>
       </div>
 
       {/* falling preview */}
-      <div className="storm-float pointer-events-none absolute right-6 top-14 z-0" aria-hidden>
+      <div className="storm-float pointer-events-none absolute right-6 top-14 z-[5]" aria-hidden>
         <Talisman char="雨" syllable="yǔ" show="both" />
       </div>
       <div className="min-h-[56px] flex-1" />
@@ -214,7 +214,7 @@ export function InkStorm() {
         <Horizon />
       </div>
 
-      <div className="relative z-10 bg-[#262b3f] px-4 pb-4 pt-4">
+      <div className="relative z-10 bg-[#262b3f] px-4 pt-4">
         <Segment label="ตัวอักษร" value={cfg.level} onChange={(level) => update({ level })} options={LEVELS} />
         <p className="mt-1.5 text-xs text-white/75">{LEVELS[cfg.level].hint}</p>
 
@@ -251,7 +251,11 @@ export function InkStorm() {
           </div>
         </details>
 
-        <button onClick={start} disabled={!ready} className="sticky bottom-3 mt-2 w-full rounded-2xl bg-[#c8372d] py-4 text-lg font-bold text-white active:scale-[.99] disabled:opacity-50">
+      </div>
+
+      {/* Outside the panel, so it stays in view on short and landscape screens too. */}
+      <div className="sticky bottom-0 z-20 bg-[#262b3f] px-4 pb-4 pt-2">
+        <button onClick={start} disabled={!ready} className="w-full rounded-2xl bg-[#c8372d] py-4 text-lg font-bold text-white active:scale-[.99] disabled:opacity-50">
           เริ่มป้องกันกำแพง
         </button>
       </div>
@@ -351,7 +355,7 @@ function Talisman({ char, syllable, meaning, show, dim, active, waiting }: { cha
       <span className="h-3 w-px bg-[#e3ae4c]/70" />
       <div
         className={cx(
-          "on-paper relative flex min-w-[76px] max-w-[170px] flex-col items-center rounded-xl border-2 border-[#c8372d] bg-[#f7ecd6] px-3 pb-2 pt-1.5 text-[#1b1410] transition-[transform,opacity] duration-200",
+          "on-paper relative flex min-w-[76px] max-w-[min(148px,29vw)] flex-col items-center rounded-xl border-2 border-[#c8372d] bg-[#f7ecd6] px-3 pb-2 pt-1.5 text-[#1b1410] transition-[transform,opacity] duration-200",
           active ? "shadow-[0_0_0_3px_#e3ae4c,0_0_34px_8px_rgba(227,174,76,.7)]" : "shadow-[0_0_24px_rgba(255,190,120,.35)]",
           waiting && "scale-[.82] opacity-80"
         )}
@@ -368,7 +372,7 @@ function Talisman({ char, syllable, meaning, show, dim, active, waiting }: { cha
         ) : (
           <span className="font-hanserif text-4xl font-bold leading-tight text-[#c8372d]">？</span>
         )}
-        {(show === "pinyin" || show === "meaning") && meaning && <span className="mt-0.5 text-center text-xs leading-tight text-[#5b4636]">{meaning}</span>}
+        {(show === "pinyin" || show === "meaning") && meaning && <span className="mt-0.5 max-w-full text-center text-xs leading-tight text-[#5b4636] [overflow-wrap:anywhere]">{meaning}</span>}
         <span className="absolute -bottom-2 left-1/2 h-2 w-6 -translate-x-1/2 rounded-b bg-[#c8372d]" />
       </div>
     </div>
@@ -455,7 +459,7 @@ function FallingDrop({
   }, []);
 
   return (
-    <div ref={el} className={cx("absolute", active ? "z-20" : "z-10")} style={{ left: `${drop.x}%`, top: TOP, transform: "translate(-50%, 0)" }}>
+    <div ref={el} className={cx("absolute w-max", active ? "z-20" : "z-10")} style={{ left: `${drop.x}%`, top: TOP, transform: "translate(-50%, 0)" }}>
       <div className={cx(drop.status === "hit" && "storm-burst", drop.status === "landed" && "storm-miss")}>
         <Talisman char={drop.target.char} syllable={drop.target.syllable} meaning={context(drop.target)} show={drop.status === "landed" ? "both" : show} active={active} waiting={!active && drop.status === "falling"} />
       </div>
@@ -573,7 +577,7 @@ function StormPlay({ cfg, set, onEnd, onQuit, backRef }: { cfg: Config; set: Tar
     // Three lanes with a little sway, never one that is in use, so talismans don't cover each other.
     const lanes = [18, 50, 82].filter((l) => !dropsRef.current.some((d) => d.status !== "hit" && Math.abs(d.x - l) < 12));
     const lane = lanes[Math.floor(Math.random() * lanes.length)] ?? 50;
-    const xPos = lane + (Math.random() - 0.5) * 6;
+    const xPos = lane + (Math.random() - 0.5) * 4;
     x.sinceSpawn = 0;
     commit([...dropsRef.current, { id: x.nextId++, target, x: xPos, duration, landsAt: now + duration, status: "falling" }]);
   };

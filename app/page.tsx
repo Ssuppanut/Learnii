@@ -9,7 +9,7 @@ import { Icon } from "@/components/icons";
 import { Term } from "@/components/Term";
 import { WordSheet } from "@/components/WordSheet";
 import { GAMES, bestOf, nextNewWords, reviewWords, type GameId } from "@/lib/games";
-import { MASTERED_BOX, useStore } from "@/lib/store";
+import { MASTERED_BOX, isTaught, useStore } from "@/lib/store";
 import { cx } from "@/lib/utils";
 import { WORDS, byLevel, wordOfTheDay, type Word } from "@/lib/words";
 
@@ -32,9 +32,9 @@ export default function Home() {
 /** One line of a practice sheet: a character per square. */
 function PracticeRow({ chars }: { chars: string[] }) {
   return (
-    <div className="grid grid-cols-5" aria-hidden>
+    <div className="grid grid-cols-5 pl-[1.5px]" aria-hidden>
       {Array.from({ length: 5 }, (_, i) => (
-        <span key={i} lang="zh-CN" className={cx("mizige flex aspect-square items-center justify-center font-hanserif text-[2.6rem] leading-none", i > 0 && "-ml-[1.5px]")}>
+        <span key={i} lang="zh-CN" className="mizige -ml-[1.5px] flex aspect-square items-center justify-center font-hanserif text-[2.6rem] leading-none">
           {chars[i] ?? ""}
         </span>
       ))}
@@ -43,7 +43,7 @@ function PracticeRow({ chars }: { chars: string[] }) {
 }
 
 function FirstVisit() {
-  const { finishIntro } = useStore();
+  const { finishIntro, state } = useStore();
   return (
     <div className="flex min-h-[calc(100dvh-6rem)] flex-col px-5 pt-6">
       <p className="font-semibold text-ink-soft">
@@ -64,7 +64,7 @@ function FirstVisit() {
         <p className="mt-2 text-lg leading-relaxed text-ink-soft">บทแรกใช้เวลาราว 5 นาที รู้จัก 5 คำ เข้าใจวิธีอ่าน และเขียนเองได้ 2 ตัว ไม่ต้องรู้อะไรมาก่อน</p>
       </div>
       <Link href="/start" className="btn-primary w-full py-4 text-lg">
-        เริ่มบทแรก
+        {state.introStep ? "เรียนบทแรกต่อ" : "เริ่มบทแรก"}
       </Link>
       <button onClick={() => finishIntro("skipped")} className="mt-1 min-h-[48px] w-full font-medium text-ink-soft underline underline-offset-4">
         เคยเรียนมาแล้ว ข้ามไปหน้าหลัก
@@ -79,7 +79,7 @@ function Today() {
   const wotd = useMemo(() => wordOfTheDay(), []);
   const due = reviewWords(state);
   const goal = state.settings.dailyGoal;
-  const nextLevel = byLevel(1).some((w) => !state.words[w.hanzi]) ? 1 : 2;
+  const nextLevel = byLevel(1).some((w) => !isTaught(state.words[w.hanzi])) ? 1 : 2;
   const upcoming = due.length > 0 ? due : nextNewWords(byLevel(nextLevel), 5, state);
   const chars = Array.from(new Set(upcoming.flatMap((w) => [...w.hanzi]))).slice(0, 5);
   const doneToday = todayXp >= goal;

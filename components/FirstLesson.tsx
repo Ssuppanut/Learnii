@@ -6,6 +6,8 @@ import { FIRST_LESSON } from "@/lib/data/starter";
 import { playCorrect, playFinish, playWrong } from "@/lib/sound";
 import { speak, useVoiceStatus } from "@/lib/speech";
 import { useStore } from "@/lib/store";
+import { useBackGuard } from "@/lib/useBackGuard";
+import { useTapGuard } from "@/lib/useTapGuard";
 import { cx, shuffle } from "@/lib/utils";
 import { WORD_MAP, type Word } from "@/lib/words";
 import { CharPad } from "./CharPad";
@@ -23,17 +25,35 @@ type Step = (typeof STEPS)[number];
 
 /** A five-minute first lesson: hear a word, learn how it is spelled and pitched, write, then recall. */
 export function FirstLesson() {
+  // The saved step is only known on this device, so nothing is shown until it has been read.
+  return useStore().ready ? <Lesson /> : <div className="min-h-dvh" aria-busy="true" />;
+}
+
+function Lesson() {
   const router = useRouter();
-  const { finishIntro, finishGame, answer, wroteChar, state } = useStore();
+  const { finishIntro, setIntroStep, finishGame, answer, wroteChar, isDue, state } = useStore();
   const voice = useVoiceStatus();
-  const [step, setStep] = useState<Step>("hello");
+  const [step, setStep] = useState<Step>(() => STEPS.find((s) => s === state.introStep) ?? "hello");
   const at = STEPS.indexOf(step);
+  const ignoreEarlyTaps = useTapGuard(step === "end");
+
+  const leave = () => {
+    if (step === "end") setIntroStep("");
+    router.push("/");
+  };
+  useBackGuard(at > 0 && step !== "end", () => {
+    if (!confirm("ออกจากบทแรกไหม? ครั้งหน้าจะเรียนต่อจากขั้นนี้")) return true;
+    router.replace("/");
+  });
 
   const go = (s: Step) => {
     setStep(s);
+    setIntroStep(s);
     window.scrollTo(0, 0);
   };
   const next = () => go(STEPS[at + 1]);
+
+  const due = WORDS5.filter((w) => isDue(w.hanzi)).length;
 
   const finishRecall = (missed: Set<string>) => {
     WORDS5.forEach((w) => answer(w.hanzi, !missed.has(w.hanzi)));
@@ -44,9 +64,9 @@ export function FirstLesson() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col px-5">
+    <div onClickCapture={ignoreEarlyTaps} className="flex min-h-dvh flex-col px-5">
       <div className="flex items-center gap-3 py-2">
-        <button onClick={() => (at > 0 && step !== "end" ? go(STEPS[at - 1]) : router.push("/"))} aria-label={at > 0 && step !== "end" ? "ขั้นก่อนหน้า" : "ออกจากบทเรียน"} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft">
+        <button onClick={() => (at > 0 && step !== "end" ? go(STEPS[at - 1]) : leave())} aria-label={at > 0 && step !== "end" ? "ขั้นก่อนหน้า" : "ออกจากบทเรียน"} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft">
           <Icon name={at > 0 && step !== "end" ? "left" : "x"} size={24} />
         </button>
         <div className="flex flex-1 gap-1" role="img" aria-label={`ขั้นที่ ${at + 1} จาก ${STEPS.length}`}>
@@ -140,7 +160,7 @@ export function FirstLesson() {
       {step === "recall" && <Recall onDone={finishRecall} />}
 
       {step === "end" && (
-        <Page title="รู้จัก 5 คำแรกแล้ว" action="ไปหน้าหลัก" onNext={() => router.push("/")}>
+        <Page title="รู้จัก 5 คำแรกแล้ว" action="ไปหน้าหลัก" onNext={leave}>
           <ul className="divide-y divide-line">
             {WORDS5.map((w) => (
               <li key={w.hanzi} className="flex items-center gap-4 py-2.5">
@@ -155,7 +175,8 @@ export function FirstLesson() {
               </li>
             ))}
           </ul>
-          <p className="mt-5 leading-relaxed">พรุ่งนี้หน้าแรกจะชวนทบทวนคำเหล่านี้ การเว้นวันแล้วนึกอีกครั้งช่วยให้จำได้นานกว่าท่องรวดเดียว</p>
+          <p className="mt-5 leading-relaxed">
+            {due === 0 ? "พรุ่งนี้หน้าแรกจะชวนทบทวนคำเหล่านี้" : `${due} คำที่ยังไม่แม่น หน้าแรกจะชวนทบทวนอีกครั้งวันนี้${due < WORDS5.length ? " คำที่เหลือจะกลับมาพรุ่งนี้" : ""}`} การเว้นวันแล้วนึกอีกครั้งช่วยให้จำได้นานกว่าท่องรวดเดียว</p>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">คำต่อไปมาจาก HSK 1 ซึ่งเป็นระดับแรกของข้อสอบวัดระดับภาษาจีน แอปจะสอนทีละ 5 คำก่อนถามทุกครั้ง</p>
         </Page>
       )}
@@ -250,7 +271,7 @@ function MoreWords({ onDone }: { onDone: () => void }) {
   const last = i + 1 >= list.length;
   return (
     <Page title={i < 2 ? "อีกสองคำที่ใช้ทุกวัน" : "ตัวง่ายที่จะลองเขียน"} action={last ? "ลองเขียน" : "คำต่อไป"} onNext={() => (last ? onDone() : setI(i + 1))}>
-      <WordCard key={list[i].hanzi} word={list[i]} />
+      <WordCard key={list[i].hanzi} word={list[i]} plain />
     </Page>
   );
 }

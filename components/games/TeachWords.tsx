@@ -13,8 +13,8 @@ import { Term } from "../Term";
 import { ToneLines } from "../ToneLine";
 
 /** One new word, large: the character, how it sounds and what it means. */
-export function WordCard({ word, simple }: { word: Word; /** Before tones have been explained. */ simple?: boolean }) {
-  const note = simple ? null : toneNote(word.hanzi, word.syllables);
+export function WordCard({ word, simple, plain }: { word: Word; /** Before tones have been explained. */ simple?: boolean; /** Without the note on tone changes. */ plain?: boolean }) {
+  const note = simple || plain ? null : toneNote(word.hanzi, word.syllables);
   return (
     <div className="flex flex-col items-center text-center">
       <div className="flex">

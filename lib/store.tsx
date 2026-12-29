@@ -18,6 +18,14 @@ export interface WordStat {
   last: number;
 }
 
+/**
+ * The learner has been asked about this word. Words that only appeared in a sentence or were
+ * copied have a stat too (for review), but haven't been taught yet.
+ */
+export function isTaught(stat: WordStat | undefined): boolean {
+  return !!stat && stat.right + stat.wrong > 0;
+}
+
 export interface Settings {
   showPinyin: boolean;
   toneColors: boolean;
@@ -40,6 +48,8 @@ export interface AppState {
   recent: string[];
   /** First lesson: "" = not decided yet, "done" = finished it, "skipped" = already knows some Chinese. */
   intro: "" | "done" | "skipped";
+  /** Where the learner is in the first lesson; "" = at the start. */
+  introStep: string;
   /** How many times each character has been written correctly (guide lines fade as this grows). */
   chars: Record<string, number>;
   settings: Settings;
@@ -55,6 +65,7 @@ const DEFAULT_STATE: AppState = {
   notebook: [],
   recent: [],
   intro: "",
+  introStep: "",
   chars: {},
   settings: { showPinyin: true, toneColors: true, sound: true, rate: 0.85, theme: "system", dailyGoal: 50 },
 };
@@ -104,6 +115,7 @@ interface Store {
   /** `bestKey` separates records that can't be compared, e.g. 10 and 30 questions. */
   finishGame: (bestKey: string, xp: number, score: number) => void;
   finishIntro: (how: "done" | "skipped") => void;
+  setIntroStep: (step: string) => void;
   /** Nothing has been done yet: show the first lesson. */
   isNew: boolean;
   teachFirst: boolean;
@@ -191,6 +203,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const finishIntro = useCallback((how: "done" | "skipped") => setState((s) => ({ ...s, intro: how })), []);
 
+  const setIntroStep = useCallback((introStep: string) => setState((s) => ({ ...s, introStep })), []);
+
   const finishGame = useCallback((bestKey: string, xp: number, score: number) => {
     setState((s) => {
       const today = todayKey();
@@ -241,6 +255,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       wroteChar,
       finishGame,
       finishIntro,
+      setIntroStep,
       isNew: ready && state.intro === "" && state.xp === 0 && state.gamesPlayed === 0,
       teachFirst: state.settings.teachFirst ?? state.intro !== "skipped",
       toggleNotebook,
@@ -254,7 +269,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return !!w && w.due <= Date.now();
       },
     };
-  }, [state, ready, answer, practice, wroteChar, finishGame, finishIntro, toggleNotebook, addRecent, clearRecent, updateSettings, resetAll]);
+  }, [state, ready, answer, practice, wroteChar, finishGame, finishIntro, setIntroStep, toggleNotebook, addRecent, clearRecent, updateSettings, resetAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

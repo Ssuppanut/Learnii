@@ -37,7 +37,7 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; o
 }
 
 export default function MePage() {
-  const { state, streak, teachFirst, updateSettings, resetAll } = useStore();
+  const { state, streak, teachFirst, updateSettings, resetAll, setIntroStep } = useStore();
   const s = state.settings;
   const voice = useVoiceStatus();
   const set = (patch: Partial<Settings>) => updateSettings(patch);
@@ -182,7 +182,7 @@ export default function MePage() {
 
       <section className="mx-4 mt-6">
         <div className="card p-4">
-          <Link href="/start" className="mb-2 flex min-h-[44px] items-center justify-between font-medium">
+          <Link href="/start" onClick={() => state.introStep === "end" && setIntroStep("")} className="mb-2 flex min-h-[44px] items-center justify-between font-medium">
             เรียนบทแรกอีกครั้ง <Icon name="right" size={18} className="text-ink-faint" />
           </Link>
           <p className="text-sm text-ink-soft">

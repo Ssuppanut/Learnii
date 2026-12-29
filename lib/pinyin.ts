@@ -125,7 +125,24 @@ export function acceptedTones(hanzi: string, syllables: string[], i: number): nu
   return ok;
 }
 
-/** Every reading that is wrong in one syllable, then every one that is wrong in two. */
+/**
+ * How a reading can sound when spoken: a 3rd tone before another 3rd tone becomes a 2nd tone.
+ * In a run of three or more, the earlier ones may stay low, so there can be several forms.
+ */
+export function spokenForms(tones: number[]): string[] {
+  let forms: number[][] = [[]];
+  tones.forEach((t, i) => {
+    const rises = t === 3 && tones[i + 1] === 3;
+    const can = !rises ? [t] : tones[i + 2] === 3 ? [2, 3] : [2];
+    forms = forms.flatMap((f) => can.map((c) => [...f, c]));
+  });
+  return forms.map((f) => f.join(""));
+}
+
+/**
+ * Every reading that is wrong in one syllable, then every one that is wrong in two. No two of
+ * them sound alike, and none sounds like an accepted reading: niǔnǎi is said just like niúnǎi.
+ */
 export function allToneVariants(hanzi: string, syllables: string[]): { one: string[][]; two: string[][] } {
   const real = syllables.map((s) => s.toLowerCase());
   const wrong = real.map((s, i) => {
@@ -141,7 +158,24 @@ export function allToneVariants(hanzi: string, syllables: string[]): { one: stri
       for (let j = i + 1; j < wrong.length; j++) for (const b of wrong[j]) two.push(swap(swap(real, i, a), j, b));
     }
   });
-  return { one, two };
+  // Sounds that are taken, starting with every accepted reading of the word.
+  let accepted: number[][] = [[]];
+  real.forEach((s, i) => {
+    const tones = toneOf(s) === 5 ? [5] : Array.from(new Set(acceptedTones(hanzi, syllables, i)));
+    accepted = accepted.flatMap((f) => tones.map((t) => [...f, t]));
+  });
+  const taken = new Set(accepted.flatMap(spokenForms));
+  // Of two that sound alike, keep the one spelled the way it sounds.
+  const keep = new Set<string[]>();
+  const asSpoken = (v: string[]) => spokenForms(v.map(toneOf)).includes(v.map(toneOf).join(""));
+  const all = [...one, ...two];
+  for (const v of [...all.filter(asSpoken), ...all.filter((x) => !asSpoken(x))]) {
+    const forms = spokenForms(v.map(toneOf));
+    if (forms.some((f) => taken.has(f))) continue;
+    forms.forEach((f) => taken.add(f));
+    keep.add(v);
+  }
+  return { one: one.filter((v) => keep.has(v)), two: two.filter((v) => keep.has(v)) };
 }
 
 /** Particles (吗, 的) and 一 have too few tones that are really wrong to make a question. */
