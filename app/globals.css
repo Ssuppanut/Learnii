@@ -208,14 +208,9 @@ body {
 .tone-draw { stroke-dasharray: 1; animation: tone-draw 0.6s ease-in-out; }
 
 /* ---------- Lessons ---------- */
-/* Two parts slide together and turn into the character they make. */
-@keyframes join-left {
-  0% { transform: translateX(-14px); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
-  67% { transform: none; opacity: 1; animation-timing-function: ease-out; }
-  100% { transform: none; opacity: 0; }
-}
-@keyframes join-right {
-  0% { transform: translateX(14px); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+/* Two parts move to where they sit and turn into the character they make. */
+@keyframes join-part {
+  0% { transform: translate(var(--from-x, 0), var(--from-y, 0)); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
   67% { transform: none; opacity: 1; animation-timing-function: ease-out; }
   100% { transform: none; opacity: 0; }
 }
@@ -223,8 +218,7 @@ body {
   0%, 67% { opacity: 0; animation-timing-function: ease-out; }
   100% { opacity: 1; }
 }
-.join-left { animation: join-left 0.48s both; }
-.join-right { animation: join-right 0.48s both; }
+.join-part { animation: join-part 0.48s both; }
 .join-whole { animation: join-whole 0.48s both; }
 
 /* A word recalled: its square fills with ink. */

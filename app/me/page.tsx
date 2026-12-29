@@ -197,7 +197,7 @@ export default function MePage() {
           </Link>
           <button
             onClick={() => {
-              if (confirm("ลบความคืบหน้า สถิติ และสมุดคำทั้งหมด? (การตั้งค่าจะยังอยู่)")) resetAll();
+              if (confirm("ลบความคืบหน้า สถิติ และสมุดคำทั้งหมด? (การตั้งค่าจะยังอยู่)") && !resetAll()) alert("ลบไม่สำเร็จ เบราว์เซอร์ไม่ให้เขียนข้อมูลลงเครื่อง ข้อมูลเดิมยังอยู่ครบ");
             }}
             className="mt-2 flex min-h-[44px] items-center gap-2 text-sm font-medium text-bad"
           >

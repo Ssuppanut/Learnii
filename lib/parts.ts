@@ -10,13 +10,18 @@ export interface CharPartsInfo {
   sound?: { part: string; py: string };
   /** A sentence to remember it by. */
   hint?: string;
+  /** How the two parts are put together, top or frame first. Only when they aren't simply side by side. */
+  layout?: { kind: Layout; parts: string[] };
 }
+
+/** Side by side, one above the other, all around, around from above, around from the lower left. */
+export type Layout = "⿰" | "⿱" | "⿴" | "⿵" | "⿺";
 
 const PARTS = new Map<string, CharPartsInfo>(
   PART_LINES.trim()
     .split("\n")
     .map((line) => {
-      const [char, meaning, sound, hint] = line.split("|");
+      const [char, meaning, sound, hint, layout] = line.split("|");
       const [part, py] = sound.split(" ");
       return [
         char,
@@ -28,6 +33,7 @@ const PARTS = new Map<string, CharPartsInfo>(
             .map((m) => ({ part: m.split("=")[0], th: m.split("=")[1] })),
           sound: part ? { part, py } : undefined,
           hint: hint || undefined,
+          layout: layout ? { kind: layout[0] as Layout, parts: [...layout.slice(1)] } : undefined,
         },
       ];
     })

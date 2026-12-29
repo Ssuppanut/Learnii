@@ -55,7 +55,7 @@ function Run({ lesson }: { lesson: Lesson }) {
   const [again] = useState(() => lessonDone(lesson, state));
   const [char] = useState(() => charToWrite(lesson, state.chars));
   const [sentence, setSentence] = useState<Sentence[] | null>(null);
-  const ignoreEarlyTaps = useTapGuard(stage === "end");
+  const ignoreEarlyTaps = useTapGuard(stage !== "open", stage);
 
   const go = (s: Stage) => {
     setStage(s);
@@ -63,10 +63,17 @@ function Run({ lesson }: { lesson: Lesson }) {
   };
   const unsaved = stage === "teach" || stage === "meaning" || stage === "reverse";
   const mayLeave = () => !unsaved || confirm("ออกจากบทนี้ไหม? คำในบทนี้ยังไม่ถูกบันทึก");
+  // Leaving replaces the lesson in the history, so Back afterwards doesn't open it again. While
+  // guarded there is an extra entry on top: step back over it first.
+  const leaving = useRef(false);
   const leave = () => {
-    if (mayLeave()) router.push("/");
+    if (!mayLeave()) return;
+    if (!unsaved) return router.replace("/");
+    leaving.current = true;
+    window.history.back();
   };
   useBackGuard(unsaved, () => {
+    if (leaving.current) return router.replace("/");
     if (!mayLeave()) return true;
     setMissed(new Set());
     setInked(new Set());
@@ -79,9 +86,10 @@ function Run({ lesson }: { lesson: Lesson }) {
   // Every word has been recalled both ways: this is where the lesson is saved, so leaving during
   // the writing or the sentence loses nothing.
   const save = () => {
+    const redo = lessonDone(lesson, state); // also when another tab finished it meanwhile
     lesson.words.forEach((w) => answer(w.hanzi, !missed.has(w.hanzi)));
-    finishGame("lesson", again ? 10 : 25, 0);
-    if (!again) finishLesson();
+    finishGame("lesson", redo ? 10 : 25, 0);
+    if (!redo) finishLesson();
     playFinish(state.settings.sound);
     if (!askedToPersist) {
       askedToPersist = true;
@@ -94,7 +102,11 @@ function Run({ lesson }: { lesson: Lesson }) {
   };
 
   if (stage === "teach") {
-    return <TeachWords words={fresh.length ? fresh : lesson.words} title={`บทที่ ${lesson.n} ${lesson.title}`} doneLabel="ลองนึกดู" terms={Object.values(state.words).filter(isTaught).length < 10} onDone={() => go("meaning")} onQuit={leave} />;
+    return (
+      <div onClickCapture={ignoreEarlyTaps}>
+        <TeachWords words={fresh.length ? fresh : lesson.words} title={`บทที่ ${lesson.n} ${lesson.title}`} doneLabel="ลองนึกดู" terms={Object.values(state.words).filter(isTaught).length < 10} onDone={() => go("meaning")} onQuit={leave} />
+      </div>
+    );
   }
 
   const back = missed.size > 0;
@@ -162,7 +174,7 @@ function Run({ lesson }: { lesson: Lesson }) {
       )}
 
       {stage === "end" && (
-        <Page title={again ? "ทบทวนบทนี้แล้ว" : `รู้จักเพิ่ม ${fresh.length} คำ`} action="ไปหน้าหลัก" onNext={() => router.push("/")}>
+        <Page title={again ? "ทบทวนบทนี้แล้ว" : `รู้จักเพิ่ม ${fresh.length} คำ`} action="ไปหน้าหลัก" onNext={leave}>
           <ReviewDays words={lesson.words} missed={missed} meanings />
           <p className="mt-5 leading-relaxed text-ink-soft">{back ? "คำที่พลาดจะชวนทบทวนอีกครั้งเร็ว ๆ นี้ คำที่ตอบถูกแอปจะเว้นวันไว้ก่อน" : "แอปเว้นวันไว้ให้ เพราะนึกอีกครั้งตอนใกล้ลืมช่วยให้จำได้นาน"}</p>
         </Page>
@@ -300,33 +312,37 @@ function Recall({ mode, words, teachMissed, onMiss, onRight, onDone }: { mode: "
 function WriteOne({ char, onWrote, onDone, last }: { char: string; onWrote: (c: string) => void; onDone: () => void; last: boolean }) {
   const [own, setOwn] = useState(false);
   const [done, setDone] = useState(false);
+  // "Write it yourself" and "skip" share a place on the screen.
+  const ignoreEarlyTaps = useTapGuard(own);
   return (
-    <Page
-      title={own ? "คราวนี้เขียนเอง" : "ลองเขียนหนึ่งตัว"}
-      action={!done ? "ข้ามขั้นนี้" : !own ? "ลองเขียนเอง" : last ? "ดูคำที่เรียน" : "ลองอ่านประโยค"}
-      onNext={() => {
-        if (!done || own) return onDone();
-        setOwn(true);
-        setDone(false);
-      }}
-    >
-      <p className="mb-4 text-center text-ink-soft">{own ? "ไม่มีเส้นนำ เขียนจากความจำ ถ้าติดจะมีขีดใบ้ให้" : "ดูลำดับขีดหนึ่งครั้ง แล้วลากนิ้วทับเส้นจาง"}</p>
-      <div className="flex justify-center">
-        <CharPad
-          key={String(own)}
-          char={char}
-          size={260}
-          guide={own ? "none" : "full"}
-          demo={!own}
-          onDone={() => {
-            onWrote(char);
-            setDone(true);
-          }}
-        />
-      </div>
-      <p className="mt-3 min-h-[1.5rem] text-center font-semibold text-jade" role="status">
-        {done && "เขียนครบทุกขีดแล้ว"}
-      </p>
-    </Page>
+    <div onClickCapture={ignoreEarlyTaps} className="flex flex-1 flex-col">
+      <Page
+        title={own ? "คราวนี้เขียนเอง" : "ลองเขียนหนึ่งตัว"}
+        action={!done ? "ข้ามขั้นนี้" : !own ? "ลองเขียนเอง" : last ? "ดูคำที่เรียน" : "ลองอ่านประโยค"}
+        onNext={() => {
+          if (!done || own) return onDone();
+          setOwn(true);
+          setDone(false);
+        }}
+      >
+        <p className="mb-4 text-center text-ink-soft">{own ? "ไม่มีเส้นนำ เขียนจากความจำ ถ้าติดจะมีขีดใบ้ให้" : "ดูลำดับขีดหนึ่งครั้ง แล้วลากนิ้วทับเส้นจาง"}</p>
+        <div className="flex justify-center">
+          <CharPad
+            key={String(own)}
+            char={char}
+            size={260}
+            guide={own ? "none" : "full"}
+            demo={!own}
+            onDone={() => {
+              onWrote(char);
+              setDone(true);
+            }}
+          />
+        </div>
+        <p className="mt-3 min-h-[1.5rem] text-center font-semibold text-jade" role="status">
+          {done && "เขียนครบทุกขีดแล้ว"}
+        </p>
+      </Page>
+    </div>
   );
 }

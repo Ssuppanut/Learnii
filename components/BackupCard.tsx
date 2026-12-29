@@ -2,8 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { backupFile, readBackup, saveFile, thaiDate, type Backup } from "@/lib/backup";
+import { cleanState } from "@/lib/state";
 import { isTaught, useStore, type AppState } from "@/lib/store";
 import { Icon } from "./icons";
+
+/** The data from before the first restore, kept for this tab so a reload on the page keeps it too. */
+const BEFORE_KEY = "learnii-zh-before-restore";
+
+function keepBefore(s: AppState | null) {
+  try {
+    if (s) sessionStorage.setItem(BEFORE_KEY, JSON.stringify(s));
+    else sessionStorage.removeItem(BEFORE_KEY);
+  } catch {
+    /* still kept in memory while the page is open */
+  }
+}
 
 const summary = (s: AppState) => `${Object.values(s.words).filter(isTaught).length} คำ · ${s.xp.toLocaleString("th-TH")} XP`;
 
@@ -22,6 +35,19 @@ export function BackupCard() {
     if (found) ask.current?.focus();
   }, [found]);
 
+  // Phones may drop the page while the file picker is open. Leaving the page ends the offer.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(BEFORE_KEY);
+      if (raw) setBefore(cleanState(JSON.parse(raw)));
+    } catch {
+      /* nothing to offer */
+    }
+    return () => {
+      if (window.location.pathname !== "/me") keepBefore(null);
+    };
+  }, []);
+
   const save = async () => {
     setMessage(null);
     const saved = await saveFile(backupFile({ ...state, lastBackup: today })).catch(() => null);
@@ -36,7 +62,7 @@ export function BackupCard() {
     setMessage(null);
     const b = await readBackup(file);
     setFound(b);
-    if (!b) setMessage({ bad: true, text: "ไฟล์นี้ไม่ใช่ไฟล์สำรองของ Learnii ข้อมูลเดิมยังอยู่ครบ" });
+    if (!b) setMessage({ bad: true, text: "ไฟล์นี้ไม่ใช่ไฟล์สำรองของ Learnii ข้อมูลในเครื่องนี้ไม่เปลี่ยน" });
   };
 
   return (
@@ -71,9 +97,13 @@ export function BackupCard() {
               </button>
               <button
                 onClick={() => {
-                  setBefore(state);
-                  restore(found.state);
                   setFound(null);
+                  if (!restore(found.state)) return setMessage({ bad: true, text: "กู้ไม่สำเร็จ เบราว์เซอร์เก็บข้อมูลลงเครื่องไม่ได้ ข้อมูลในเครื่องนี้ไม่เปลี่ยน" });
+                  // After several restores, undo still goes back to the learner's own data.
+                  if (!before) {
+                    setBefore(state);
+                    keepBefore(state);
+                  }
                   setMessage({ text: "กู้ความคืบหน้าแล้ว" });
                 }}
                 className="btn-primary"
@@ -104,25 +134,28 @@ export function BackupCard() {
           }}
         />
 
-        <div role="status">
-          {message && (
-            <p className={message.bad ? "mt-3 text-sm font-medium text-bad" : "mt-3 text-sm font-medium text-jade"}>
-              {message.text}
-              {before && !message.bad && (
-                <button
-                  onClick={() => {
-                    restore(before);
-                    setBefore(null);
-                    setMessage({ text: "กลับไปใช้ข้อมูลเดิมแล้ว" });
-                  }}
-                  className="ml-2 min-h-[44px] px-2 font-semibold text-ink underline underline-offset-4"
-                >
-                  ย้อนกลับ
-                </button>
-              )}
+        <div role="status">{message && <p className={message.bad ? "mt-3 text-sm font-medium text-bad" : "mt-3 text-sm font-medium text-jade"}>{message.text}</p>}</div>
+
+        {before && (
+          <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2 text-sm">
+            <p className="text-ink-soft">
+              ข้อมูลก่อนกู้
+              <span className="block text-ink">{summary(before)}</span>
             </p>
-          )}
-        </div>
+            <button
+              onClick={() => {
+                if (!restore(before)) return setMessage({ bad: true, text: "ย้อนกลับไม่สำเร็จ เบราว์เซอร์เก็บข้อมูลลงเครื่องไม่ได้ ลองอีกครั้ง" });
+                setFound(null);
+                setBefore(null);
+                keepBefore(null);
+                setMessage({ text: "กลับไปใช้ข้อมูลเดิมแล้ว" });
+              }}
+              className="min-h-[44px] shrink-0 px-2 font-semibold underline underline-offset-4"
+            >
+              ย้อนกลับ
+            </button>
+          </div>
+        )}
 
         {safariTab && (
           <details className="group mt-2 text-sm">

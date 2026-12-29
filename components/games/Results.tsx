@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { GameMeta } from "@/lib/games";
+import { LESSONS_PER_DAY, nextLesson } from "@/lib/lessons";
 import { useStore } from "@/lib/store";
 import { weekDays } from "@/lib/state";
 import { useTapGuard } from "@/lib/useTapGuard";
@@ -13,13 +14,16 @@ import { useState } from "react";
 import type { Word } from "@/lib/words";
 import type { GameResult } from "./types";
 
-export function Results({ game, result, record, onAgain, onSetup }: { game: GameMeta; result: GameResult; record: boolean; onAgain: () => void; onSetup: () => void }) {
+export function Results({ game, result, record, review, onAgain, onSetup }: { game: GameMeta; result: GameResult; record: boolean; /** Today's review: afterwards the next step is a lesson, not another round. `left` = words this game can still ask today. */ review?: { left: number }; onAgain: () => void; onSetup: () => void }) {
   const { state, today, todayXp, streak, toggleNotebook, inNotebook } = useStore();
   const [open, setOpen] = useState<Word | null>(null);
   const ignoreEarlyTaps = useTapGuard();
   const pct = result.total ? Math.round((result.correct / result.total) * 100) : 0;
   const praise = pct >= 90 ? { zh: "太棒了！", th: "ยอดเยี่ยม!" } : pct >= 70 ? { zh: "很好！", th: "ดีมาก!" } : pct >= 40 ? { zh: "加油！", th: "สู้ ๆ นะ!" } : { zh: "再试试！", th: "ลองอีกครั้ง!" };
   const unsaved = result.wrong.filter((w) => !inNotebook(w.hanzi));
+
+  const lesson = nextLesson(state);
+  const learnMore = lesson && (state.dayLessons[today] ?? 0) < LESSONS_PER_DAY;
 
   return (
     <div onClickCapture={ignoreEarlyTaps} className="flex min-h-dvh flex-col px-4 pb-8 pt-10">
@@ -84,6 +88,30 @@ export function Results({ game, result, record, onAgain, onSetup }: { game: Game
       )}
 
       <div className="mt-auto grid gap-2 pt-8">
+        {review ? (
+          <>
+            <Link href={learnMore ? `/lesson?id=${lesson.n}` : "/"} className="btn-primary py-4 text-lg">
+              {learnMore ? `เรียนบทที่ ${lesson.n} ต่อ` : "ไปหน้าหลัก"}
+            </Link>
+            <div className="grid auto-cols-fr grid-flow-col gap-2">
+              {review.left > 0 && (
+                <button onClick={onAgain} className="btn-ghost">
+                  ทบทวนอีก {Math.min(review.left, 10)} คำ
+                </button>
+              )}
+              {learnMore ? (
+                <Link href="/" className="btn-ghost">
+                  ไปหน้าหลัก
+                </Link>
+              ) : (
+                <Link href="/games" className="btn-ghost">
+                  เกมอื่น
+                </Link>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
         <button onClick={onAgain} className="btn-primary py-4 text-lg">
           <Icon name="refresh" /> เล่นอีกครั้ง
         </button>
@@ -95,6 +123,8 @@ export function Results({ game, result, record, onAgain, onSetup }: { game: Game
             เกมอื่น
           </Link>
         </div>
+          </>
+        )}
       </div>
       <WordSheet word={open} onClose={() => setOpen(null)} />
     </div>

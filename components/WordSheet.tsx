@@ -7,7 +7,7 @@ import { useBackGuard } from "@/lib/useBackGuard";
 import { charTones, relatedWords, sentencesWith, type Word } from "@/lib/words";
 import { cx } from "@/lib/utils";
 import { lookalikesOf, sharing, wordParts } from "@/lib/parts";
-import { CharParts, LookalikePair } from "./CharParts";
+import { CharParts, Han, LookalikePair } from "./CharParts";
 import { Hanzi, Pinyin } from "./Hanzi";
 import { Icon } from "./icons";
 import { SpeakButton } from "./SpeakButton";
@@ -153,7 +153,7 @@ export function WordSheet({ word, onClose }: { word: Word | null; onClose: () =>
               </div>
             ))}
           </div>
-          {note && <p className="mt-2 text-sm text-ink-soft">{note}</p>}
+          {note && <p className="mt-2 text-sm text-ink-soft"><Han text={note} /></p>}
           <Term name="tone" />
         </section>
 

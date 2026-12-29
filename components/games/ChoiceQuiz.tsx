@@ -9,7 +9,7 @@ import { speak, useVoiceStatus } from "@/lib/speech";
 import { useStore, type AppState } from "@/lib/store";
 import { cx, shuffle } from "@/lib/utils";
 import { WORDS, type Word } from "@/lib/words";
-import { LookalikePair } from "../CharParts";
+import { Han, LookalikePair } from "../CharParts";
 import { Hanzi, Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
@@ -255,7 +255,7 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
               <LookalikePair chars={[alike.b, alike.a]} note={alike.note} />
             </div>
           )}
-          {note && <span className="mt-2 block text-sm text-ink-soft">{note}</span>}
+          {note && <span className="mt-2 block text-sm text-ink-soft"><Han text={note} /></span>}
         </Feedback>
       )}
     </div>

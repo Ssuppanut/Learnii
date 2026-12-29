@@ -36,7 +36,7 @@ function Lesson() {
   const voice = useVoiceStatus();
   const [step, setStep] = useState<Step>(() => STEPS.find((s) => s === state.introStep) ?? "hello");
   const at = STEPS.indexOf(step);
-  const ignoreEarlyTaps = useTapGuard(step === "end");
+  const ignoreEarlyTaps = useTapGuard(step === "write" || step === "end", step);
 
   const leave = () => {
     if (step === "end") setIntroStep("");

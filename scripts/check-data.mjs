@@ -65,9 +65,14 @@ for (const w of words.keys()) if (!inLesson.has(w)) fail(`lessons: ${w} is in no
 const allChars = new Set([...words.keys()].join(""));
 const seenParts = new Set();
 for (const line of read("parts.ts")) {
-  const [char, meaning, sound, hint, extra] = line.split("|");
+  const [char, meaning, sound, hint, layout, extra] = line.split("|");
   const bad = (msg) => fail(`parts: ${msg} in "${line}"`);
   if (hint === undefined || extra !== undefined) bad("wrong number of fields");
+  if (layout !== undefined) {
+    // The placed parts must be the same two parts the meaning and sound columns name.
+    const named = [...meaning.split(" ").filter(Boolean).map((m) => m[0]), ...(sound ? [sound[0]] : [])];
+    if (!/^[⿱⿴⿵⿺]..$/.test(layout) || [...layout.slice(1)].sort().join("") !== named.sort().join("")) bad("bad layout");
+  }
   if (!allChars.has(char)) bad("character not in the word list");
   if (seenParts.has(char)) bad("character listed twice");
   seenParts.add(char);

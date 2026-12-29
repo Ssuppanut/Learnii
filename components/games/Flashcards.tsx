@@ -6,6 +6,7 @@ import { speak } from "@/lib/speech";
 import { useStore } from "@/lib/store";
 import { cx } from "@/lib/utils";
 import { sentencesWith, type Word } from "@/lib/words";
+import { Han } from "../CharParts";
 import { Hanzi, Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
@@ -95,7 +96,7 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
               <Pinyin word={card} className="text-2xl" />
             </span>
             <p className="mt-2 text-xl font-semibold">{card.meaning}</p>
-            {note && <p className="mt-2 text-sm text-ink-soft">{note}</p>}
+            {note && <p className="mt-2 text-sm text-ink-soft"><Han text={note} /></p>}
             {example && (
               <p className="mt-4 text-sm text-ink-soft">
                 <span className="font-han text-base text-ink" lang="zh-CN">

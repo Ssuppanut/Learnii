@@ -200,12 +200,12 @@ export function toneNote(hanzi: string, syllables: string[]): string | null {
   chars.forEach((c, i) => {
     const t = toneOf(syllables[i] ?? "");
     if (c === "一" && (chars.length === 1 || t !== 1))
-      notes.push("一 อ่านเดี่ยว ๆ ว่า yī แต่เปลี่ยนเป็น yí หน้าเสียง 4 และ yì หน้าเสียง 1, 2, 3 ตำราหลายเล่มเขียน yī ทุกที่ ซึ่งไม่ผิด");
+      notes.push("一 อ่านเดี่ยว ๆ ว่า yī แต่เปลี่ยนเป็น yí หน้าเสียงตก (เสียง 4) และ yì หน้าเสียงสูงเรียบ ขึ้น และต่ำ (เสียง 1, 2, 3) ตำราหลายเล่มเขียน yī ทุกที่ ซึ่งไม่ผิด");
     if (c === "不" && (chars.length === 1 || t === 2))
-      notes.push("不 ปกติอ่าน bù แต่เปลี่ยนเป็น bú เมื่ออยู่หน้าเสียง 4 ตำราหลายเล่มเขียน bù ทุกที่ ซึ่งไม่ผิด");
+      notes.push("不 ปกติอ่าน bù แต่เปลี่ยนเป็น bú เมื่ออยู่หน้าเสียงตก (เสียง 4) ตำราหลายเล่มเขียน bù ทุกที่ ซึ่งไม่ผิด");
     if (t === 3 && toneOf(syllables[i + 1] ?? "") === 3) {
       const said = joinSyllables(syllables.map((s, k) => (k === i ? applyTone(stripTone(s), 2) : s)));
-      notes.push(`เสียง 3 ติดกันสองพยางค์ พยางค์แรกพูดเป็นเสียง 2 จึงเขียน ${joinSyllables(syllables)} แต่พูดว่า ${said}`);
+      notes.push(`เสียงต่ำ (เสียง 3) ติดกันสองพยางค์ พยางค์แรกพูดเป็นเสียงขึ้น (เสียง 2) จึงเขียน ${joinSyllables(syllables)} แต่พูดว่า ${said}`);
     }
   });
   if (hanzi === "喂") notes.push("ตอนรับโทรศัพท์ คนจีนมักออกเสียงเป็น wéi");

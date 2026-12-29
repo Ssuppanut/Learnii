@@ -55,6 +55,8 @@ export function GameRunner({ id }: { id: GameId }) {
   const [phase, setPhase] = useState<Phase>("setup");
   const [source, setSource] = useState<Source>("hsk1");
   const [linked, setLinked] = useState(false);
+  /** The home page already chose the words: skip the setup screen once. */
+  const [autoStart, setAutoStart] = useState<Source | null>(null);
   const [count, setCount] = useState(game.counts[0]);
   const [words, setWords] = useState<Word[]>([]);
   const [fresh, setFresh] = useState<Word[]>([]);
@@ -73,7 +75,8 @@ export function GameRunner({ id }: { id: GameId }) {
   useEffect(() => {
     if (!ready) return;
     const usable = (s: Source) => (game.usesSentences ? LEVEL_SOURCES.includes(s) : gamePool(id, s, state).length >= game.minPool);
-    const fromUrl = new URLSearchParams(window.location.search).get("source") as Source | null;
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("source") as Source | null;
     let saved: Source | null = null;
     try {
       saved = localStorage.getItem(SOURCE_KEY) as Source | null;
@@ -83,6 +86,7 @@ export function GameRunner({ id }: { id: GameId }) {
     if (fromUrl && SOURCES.some((s) => s.id === fromUrl) && usable(fromUrl)) {
       setSource(fromUrl);
       setLinked(fromUrl === "learned");
+      if (params.get("start") === "1") setAutoStart(fromUrl);
     }
     else if (saved && LEVEL_SOURCES.includes(saved)) setSource(saved);
     // Only when the page opens.
@@ -134,6 +138,12 @@ export function GameRunner({ id }: { id: GameId }) {
     setPhase(news.length ? "teach" : "play");
   }, [id, game.usesSentences, count, pool, state, source, enough, teachFirst]);
 
+  useEffect(() => {
+    if (!autoStart || source !== autoStart) return;
+    setAutoStart(null);
+    start();
+  }, [autoStart, source, start]);
+
   const onProgress = useCallback((done: number, total: number) => setProgress({ done, total }), []);
   const onFinish = useCallback(
     (r: GameResult) => {
@@ -155,7 +165,7 @@ export function GameRunner({ id }: { id: GameId }) {
   useBackGuard(phase === "play" || phase === "teach", quit);
 
   if (phase === "done" && result) {
-    return <Results game={game} result={result} record={record} onAgain={start} onSetup={() => setPhase("setup")} />;
+    return <Results game={game} result={result} record={record} review={source === "review" ? { left: enough ? pool.length : 0 } : undefined} onAgain={start} onSetup={() => setPhase("setup")} />;
   }
 
   if (phase === "teach") {

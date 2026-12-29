@@ -1,25 +1,36 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { wordParts } from "@/lib/parts";
+import { wordParts, type Layout } from "@/lib/parts";
 import { toneNote } from "@/lib/pinyin";
 import { speak } from "@/lib/speech";
 import { useStore } from "@/lib/store";
 import { cx } from "@/lib/utils";
 import type { Word } from "@/lib/words";
-import { CharParts } from "../CharParts";
+import { CharParts, Han } from "../CharParts";
 import { Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
 import { Term } from "../Term";
 import { ToneLines } from "../ToneLine";
 
+/** Where each part sits and which way it comes from. `a` is the left, top or framing part. */
+const PLACE: Record<Layout, { a: string; b: string }> = {
+  "⿰": { a: "inset-y-0 left-0 w-1/2 text-[0.55em] [--from-x:-14px]", b: "inset-y-0 right-0 w-1/2 text-[0.55em] [--from-x:14px]" },
+  "⿱": { a: "inset-x-0 top-0 h-1/2 text-[0.5em] [--from-y:-14px]", b: "inset-x-0 bottom-0 h-1/2 text-[0.5em] [--from-y:14px]" },
+  // The frame stays, the inside moves in.
+  "⿴": { a: "inset-0", b: "inset-0 text-[0.5em] [--from-y:14px]" },
+  "⿵": { a: "inset-0", b: "inset-x-0 bottom-0 top-[22%] text-[0.42em] [--from-y:14px]" },
+  "⿺": { a: "inset-0", b: "right-0 top-0 h-[68%] w-[68%] text-[0.55em] [--from-x:10px] [--from-y:-10px]" },
+};
+
 /** One new word, large: the character, how it sounds and what it means. */
 export function WordCard({ word, simple, plain }: { word: Word; /** Before tones have been explained. */ simple?: boolean; /** Without the note on tone changes. */ plain?: boolean }) {
   const note = simple || plain ? null : toneNote(word.hanzi, word.syllables);
   // One character per word, so a new word stays quick to read.
   const parts = simple || plain ? undefined : wordParts(word)[0];
-  const pieces = parts ? [...parts.meaning.map((m) => m.part), ...(parts.sound ? [parts.sound.part] : [])] : [];
+  const pieces = parts ? (parts.layout?.parts ?? [...parts.meaning.map((m) => m.part), ...(parts.sound ? [parts.sound.part] : [])]) : [];
+  const place = PLACE[parts?.layout?.kind ?? "⿰"];
   const [replay, setReplay] = useState(0);
   return (
     <div className="flex flex-col items-center text-center">
@@ -36,18 +47,21 @@ export function WordCard({ word, simple, plain }: { word: Word; /** Before tones
           return (
             <button key={i} type="button" lang="zh-CN" className={cx(cell, "relative leading-none")} onClick={() => setReplay(replay + 1)} aria-label={`${c} ดูชิ้นส่วนรวมเป็นตัวอีกครั้ง`}>
               <span key={replay} aria-hidden className="contents">
-                <span className="join-part join-left absolute inset-y-0 left-0 flex w-1/2 items-center justify-center text-[0.55em]">{pieces[0]}</span>
-                <span className="join-part join-right absolute inset-y-0 right-0 flex w-1/2 items-center justify-center text-[0.55em]">{pieces[1]}</span>
+                <span className={cx("join-part absolute flex items-center justify-center", place.a)}>{pieces[0]}</span>
+                <span className={cx("join-part absolute flex items-center justify-center", place.b)}>{pieces[1]}</span>
                 <span className="join-whole">{c}</span>
               </span>
             </button>
           );
         })}
       </div>
-      <div className="mt-5 flex items-center gap-3">
+      {/* Long words don't fit on one line with their pitch lines. */}
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         {!simple && <ToneLines syllables={word.syllables} width={38} draw />}
-        <Pinyin word={word} className="text-3xl" />
-        <SpeakButton text={word.hanzi} />
+        <span className="flex items-center gap-3">
+          <Pinyin word={word} className="text-3xl" />
+          <SpeakButton text={word.hanzi} />
+        </span>
       </div>
       <p className="mt-2 text-2xl font-semibold">{word.meaning}</p>
       {parts && (
@@ -55,7 +69,7 @@ export function WordCard({ word, simple, plain }: { word: Word; /** Before tones
           <CharParts info={parts} showChar={word.hanzi.length > 1} />
         </div>
       )}
-      {note && <p className="mt-3 max-w-sm text-sm text-ink-soft">{note}</p>}
+      {note && <p className="mt-3 max-w-sm text-sm text-ink-soft"><Han text={note} /></p>}
     </div>
   );
 }

@@ -111,7 +111,7 @@ function useTask(away: boolean): Task {
           ? `เริ่มจาก ${REVIEW_ROUND} คำที่ใกล้ลืมที่สุด ที่เหลือค่อยทำวันอื่น`
           : `ยังมีอีก ${due.length - REVIEW_ROUND} คำ ไม่ต้องทำหมดวันนี้`,
       action: "เริ่มทบทวน",
-      href: "/games/flashcards?source=review",
+      href: "/games/flashcards?source=review&start=1",
       other: lesson ? { label: `เรียนบทที่ ${lesson.n} แทน`, href: `/lesson?id=${lesson.n}` } : all,
     };
   }
