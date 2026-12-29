@@ -68,3 +68,14 @@ export async function saveFile(file: File): Promise<boolean> {
 }
 
 export const thaiDate = (d: Date | number) => new Date(d).toLocaleDateString("th-TH-u-ca-gregory", { day: "numeric", month: "short", year: "numeric" });
+
+/** The data from before the first restore, kept for this tab so a reload on the page keeps it too. */
+export const BEFORE_KEY = "learnii-zh-before-restore";
+
+export function forgetBeforeRestore() {
+  try {
+    sessionStorage.removeItem(BEFORE_KEY);
+  } catch {
+    /* nothing was kept */
+  }
+}

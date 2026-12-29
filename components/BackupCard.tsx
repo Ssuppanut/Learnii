@@ -1,18 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { backupFile, readBackup, saveFile, thaiDate, type Backup } from "@/lib/backup";
+import { BEFORE_KEY, backupFile, forgetBeforeRestore, readBackup, saveFile, thaiDate, type Backup } from "@/lib/backup";
 import { cleanState } from "@/lib/state";
 import { isTaught, useStore, type AppState } from "@/lib/store";
 import { Icon } from "./icons";
 
-/** The data from before the first restore, kept for this tab so a reload on the page keeps it too. */
-const BEFORE_KEY = "learnii-zh-before-restore";
-
-function keepBefore(s: AppState | null) {
+function keepBefore(s: AppState) {
   try {
-    if (s) sessionStorage.setItem(BEFORE_KEY, JSON.stringify(s));
-    else sessionStorage.removeItem(BEFORE_KEY);
+    sessionStorage.setItem(BEFORE_KEY, JSON.stringify(s));
   } catch {
     /* still kept in memory while the page is open */
   }
@@ -35,7 +31,7 @@ export function BackupCard() {
     if (found) ask.current?.focus();
   }, [found]);
 
-  // Phones may drop the page while the file picker is open. Leaving the page ends the offer.
+  // Phones may drop the page while the file picker is open. Leaving the page ends the offer (AppShell).
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(BEFORE_KEY);
@@ -43,9 +39,6 @@ export function BackupCard() {
     } catch {
       /* nothing to offer */
     }
-    return () => {
-      if (window.location.pathname !== "/me") keepBefore(null);
-    };
   }, []);
 
   const save = async () => {
@@ -147,7 +140,7 @@ export function BackupCard() {
                 if (!restore(before)) return setMessage({ bad: true, text: "ย้อนกลับไม่สำเร็จ เบราว์เซอร์เก็บข้อมูลลงเครื่องไม่ได้ ลองอีกครั้ง" });
                 setFound(null);
                 setBefore(null);
-                keepBefore(null);
+                forgetBeforeRestore();
                 setMessage({ text: "กลับไปใช้ข้อมูลเดิมแล้ว" });
               }}
               className="min-h-[44px] shrink-0 px-2 font-semibold underline underline-offset-4"
