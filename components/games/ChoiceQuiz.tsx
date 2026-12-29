@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { distractors } from "@/lib/games";
-import { joinSyllables, toneVariants } from "@/lib/pinyin";
+import { joinSyllables, toneNote, toneVariants } from "@/lib/pinyin";
 import { playCorrect, playWrong } from "@/lib/sound";
-import { speak } from "@/lib/speech";
+import { speak, useVoiceStatus } from "@/lib/speech";
 import { useStore } from "@/lib/store";
 import { cx, shuffle } from "@/lib/utils";
 import { WORDS, type Word } from "@/lib/words";
 import { Hanzi, Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
+import { ToneLines } from "../ToneLine";
 import { Feedback } from "./Feedback";
 import type { GameProps } from "./types";
 
@@ -20,6 +21,7 @@ interface Option {
   key: string;
   label: string;
   word?: Word;
+  syllables?: string[];
 }
 
 interface Question {
@@ -31,9 +33,8 @@ interface Question {
 function buildQuestion(word: Word, mode: QuizMode, pool: Word[]): Question {
   if (mode === "pinyin") {
     const real = word.syllables.map((s) => s.toLowerCase());
-    const fakes = toneVariants(word.syllables, 3).map((v) => joinSyllables(v));
-    const answer = joinSyllables(real);
-    return { word, answer, options: shuffle([answer, ...fakes]).map((p) => ({ key: p, label: p })) };
+    const options = [real, ...toneVariants(word.hanzi, word.syllables, 3)].map((syllables) => ({ key: joinSyllables(syllables), label: joinSyllables(syllables), syllables }));
+    return { word, answer: joinSyllables(real), options: shuffle(options) };
   }
   // Use the game's pool for distractors when it's big enough, else the whole dictionary.
   const others = distractors(word, 3, pool.length >= 8 ? pool : WORDS);
@@ -46,7 +47,7 @@ const PROMPT: Record<QuizMode, string> = {
   meaning: "คำนี้แปลว่าอะไร?",
   reverse: "คำไหนมีความหมายนี้?",
   listening: "ฟังแล้วเลือกคำที่ได้ยิน",
-  pinyin: "เลือกพินอินที่ถูกต้อง",
+  pinyin: "คำนี้อ่านว่าอย่างไร?",
 };
 
 export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GameProps & { mode: QuizMode }) {
@@ -56,6 +57,7 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [combo, setCombo] = useState(0);
+  const silent = useVoiceStatus() === "none";
   const stats = useRef({ correct: 0, xp: 0, wrong: [] as Word[] });
 
   const q = questions[i];
@@ -108,9 +110,9 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
     const onKey = (e: KeyboardEvent) => {
       if (!q) return;
       if (!done && /^[1-4]$/.test(e.key)) choose(q.options[Number(e.key) - 1]?.key ?? "");
-      else if (done && e.key === "Enter") {
+      else if (done && e.key === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) {
         e.preventDefault();
-        next();
+        next(); // a focused button already handles Enter itself
       }
     };
     window.addEventListener("keydown", onKey);
@@ -121,20 +123,22 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
 
   if (!q) return null;
   const hanziOptions = mode === "reverse" || mode === "listening";
+  const pickedOption = q.options.find((o) => o.key === picked);
+  const note = mode === "pinyin" && done ? toneNote(q.word.hanzi, q.word.syllables) : null;
 
   return (
-    <div className="px-4 pb-48 pt-2">
+    <div className="px-4 pb-72 pt-2">
       <div className="flex items-center justify-between">
         <p className="font-semibold text-ink-soft">{PROMPT[mode]}</p>
         {combo >= 2 && (
-          <span key={combo} className="animate-pop flex items-center gap-1 rounded-full bg-gold-tint px-2.5 py-1 text-sm font-bold text-gold">
-            <Icon name="flame" size={15} fill="currentColor" strokeWidth={0} /> x{combo}
+          <span key={combo} className="flex items-center gap-1 text-sm font-bold text-gold">
+            <Icon name="flame" size={15} fill="currentColor" strokeWidth={0} /> ถูกติดกัน {combo} ข้อ
           </span>
         )}
       </div>
 
       {/* Prompt */}
-      <div key={i} className="animate-pop card mt-4 flex min-h-[11rem] flex-col items-center justify-center gap-3 p-6 text-center">
+      <div key={i} className="mizige mt-3 flex min-h-[11rem] flex-col items-center justify-center gap-2 rounded-lg p-5 text-center">
         {mode === "meaning" && (
           <>
             <Hanzi word={q.word} pinyin={done ? true : undefined} serif className="text-6xl" />
@@ -143,8 +147,9 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
         )}
         {mode === "pinyin" && (
           <>
-            <Hanzi word={q.word} pinyin={false} serif className="text-6xl" colors={done} />
+            <Hanzi word={q.word} pinyin={false} serif className="text-6xl" colors={done ? undefined : false} />
             <p className="text-ink-soft">{q.word.meaning}</p>
+            {!silent && <SpeakButton text={q.word.hanzi} label="ฟังเสียงก่อนตอบ" />}
           </>
         )}
         {mode === "reverse" && (
@@ -152,23 +157,34 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
             <p className="text-2xl font-semibold">{q.word.meaning}</p>
             {done && (
               <p className="text-ink-soft">
-                <span className="font-han text-xl text-ink">{q.word.hanzi}</span> · <Pinyin word={q.word} />
+                <span className="font-han text-xl text-ink" lang="zh-CN">{q.word.hanzi}</span> · <Pinyin word={q.word} />
               </p>
             )}
           </>
         )}
         {mode === "listening" && (
           <>
-            <button
-              onClick={() => speak(q.word.hanzi, state.settings.rate)}
-              className="flex h-24 w-24 items-center justify-center rounded-full bg-sky text-paper shadow-[0_4px_0_rgba(0,0,0,.15)] active:translate-y-0.5"
-              aria-label="ฟังอีกครั้ง"
-            >
-              <Icon name="volume" size={44} />
-            </button>
-            <button onClick={() => speak(q.word.hanzi, 0.55)} className="text-sm font-medium text-sky">
-              🐢 ฟังช้า ๆ
-            </button>
+            {silent ? (
+              <>
+                <p className="text-4xl font-semibold">
+                  <Pinyin word={q.word} />
+                </p>
+                <p className="text-sm text-ink-soft">เครื่องนี้ไม่มีเสียงภาษาจีน จึงแสดงคำอ่านแทน</p>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => speak(q.word.hanzi, state.settings.rate)}
+                  className="flex h-24 w-24 items-center justify-center rounded-full bg-sky text-paper active:translate-y-0.5"
+                  aria-label="ฟังอีกครั้ง"
+                >
+                  <Icon name="volume" size={44} />
+                </button>
+                <button onClick={() => speak(q.word.hanzi, 0.55)} className="min-h-[44px] rounded-full bg-surface px-4 text-sm font-medium text-sky">
+                  ฟังช้า ๆ
+                </button>
+              </>
+            )}
             {done && (
               <p className="text-ink-soft">
                 <Pinyin word={q.word} /> · {q.word.meaning}
@@ -185,7 +201,7 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
           return (
             <button key={o.key} onClick={() => choose(o.key)} disabled={done} className={cx("option flex items-center gap-3", state_, hanziOptions && "flex-col justify-center py-5 text-center")}>
               {!hanziOptions && (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-xs text-ink-faint">{n + 1}</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-xs text-ink-soft">{n + 1}</span>
               )}
               {hanziOptions ? (
                 <>
@@ -195,7 +211,10 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
                   {done && o.word && <span className="text-xs text-ink-soft">{o.word.pinyin}</span>}
                 </>
               ) : (
-                <span className={mode === "pinyin" ? "text-xl" : ""}>{o.label}</span>
+                <>
+                  <span className={cx("flex-1", mode === "pinyin" && "text-xl")}>{o.label}</span>
+                  {o.syllables && <ToneLines syllables={o.syllables} />}
+                </>
               )}
             </button>
           );
@@ -204,11 +223,29 @@ export function ChoiceQuiz({ mode, words, count, onProgress, onFinish }: GamePro
 
       {done && (
         <Feedback correct={isRight} onNext={next} nextLabel={i + 1 >= total ? "ดูผลลัพธ์" : "ต่อไป"}>
-          <span className="flex items-center gap-2">
-            <span className="font-han text-xl">{q.word.hanzi}</span>
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span className="font-han text-xl" lang="zh-CN">
+              {q.word.hanzi}
+            </span>
             <Pinyin word={q.word} />
             <span className="text-ink-soft">— {q.word.meaning}</span>
           </span>
+          {mode === "pinyin" && !isRight && pickedOption?.syllables && (
+            <span className="mt-2 grid grid-cols-2 gap-2 text-sm">
+              {[
+                { l: "ที่เลือก", syl: pickedOption.syllables, key: pickedOption.label },
+                { l: "ที่ถูก", syl: q.word.syllables, key: q.answer },
+              ].map((x) => (
+                <span key={x.l} className="flex flex-col gap-1 rounded-xl bg-surface p-2">
+                  <span className="text-ink-soft">
+                    {x.l} <b className="text-ink">{x.key}</b>
+                  </span>
+                  <ToneLines syllables={x.syl} width={40} draw />
+                </span>
+              ))}
+            </span>
+          )}
+          {note && <span className="mt-2 block text-sm text-ink-soft">{note}</span>}
         </Feedback>
       )}
     </div>

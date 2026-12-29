@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toneNote } from "@/lib/pinyin";
 import { speak } from "@/lib/speech";
 import { useStore } from "@/lib/store";
 import { cx } from "@/lib/utils";
@@ -8,6 +9,7 @@ import { sentencesWith, type Word } from "@/lib/words";
 import { Hanzi, Pinyin } from "../Hanzi";
 import { Icon } from "../icons";
 import { SpeakButton } from "../SpeakButton";
+import { ToneLines } from "../ToneLine";
 import type { GameProps } from "./types";
 
 export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
@@ -43,7 +45,7 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
         const results = Array.from(firstTry.current.entries());
         const correct = results.filter(([, k]) => k).length;
         const wrong = words.filter((w) => firstTry.current.get(w.hanzi) === false);
-        onFinish({ correct, total, xp: total * 5, score: correct * 10, wrong, note: "การ์ดที่ยังจำไม่ได้จะถูกนำมาทบทวนเร็วขึ้น" });
+        onFinish({ correct, total, xp: total * 5, score: correct * 10, wrong, note: wrong.length ? "คำที่ยังจำไม่ได้จะกลับมาให้ทบทวนเร็วขึ้น" : undefined });
         return;
       }
       setQueue(nextQueue);
@@ -57,7 +59,9 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const onButton = !!(e.target as HTMLElement).closest?.("button, a");
       if (e.key === " " || e.key === "Enter") {
+        if (onButton) return; // the focused button (card, answer or exit) does its own job
         e.preventDefault();
         setFlipped((f) => !f);
       } else if (flipped && (e.key === "ArrowLeft" || e.key === "1")) grade(false);
@@ -68,6 +72,7 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
   }, [flipped, grade]);
 
   if (!card) return null;
+  const note = toneNote(card.hanzi, card.syllables);
   const example = sentencesWith(card.hanzi)[0];
 
   return (
@@ -76,37 +81,43 @@ export function Flashcards({ words, count, onProgress, onFinish }: GameProps) {
       <button
         key={card.hanzi + queue.length}
         onClick={() => setFlipped((f) => !f)}
-        className="animate-pop card relative mt-4 flex flex-1 flex-col items-center justify-center gap-4 p-6 shadow-[0_6px_0_var(--line)]"
+        className="card relative mt-4 flex flex-1 flex-col items-center justify-center gap-4 p-6"
         aria-label={flipped ? "ซ่อนคำตอบ" : "พลิกการ์ด"}
       >
         <span className="absolute left-4 top-4 rounded-full bg-gold-tint px-2 py-0.5 text-xs font-semibold text-gold">HSK {card.level}</span>
-        <div className="tianzige flex items-center justify-center rounded-2xl px-6 py-4">
-          <Hanzi word={card} pinyin={false} serif colors={flipped} className={card.hanzi.length > 2 ? "text-6xl" : "text-8xl"} />
+        <div className="mizige flex items-center justify-center rounded-lg px-6 py-4">
+          <Hanzi word={card} pinyin={false} serif colors={flipped ? undefined : false} className={card.hanzi.length > 2 ? "text-6xl" : "text-8xl"} />
         </div>
         {flipped ? (
           <div className="animate-rise text-center">
-            <Pinyin word={card} className="text-2xl" />
+            <span className="flex items-center justify-center gap-2">
+              <ToneLines syllables={card.syllables} />
+              <Pinyin word={card} className="text-2xl" />
+            </span>
             <p className="mt-2 text-xl font-semibold">{card.meaning}</p>
+            {note && <p className="mt-2 text-sm text-ink-soft">{note}</p>}
             {example && (
               <p className="mt-4 text-sm text-ink-soft">
-                <span className="font-han text-base text-ink">{example.text}</span>
+                <span className="font-han text-base text-ink" lang="zh-CN">
+                  {example.text}
+                </span>
                 <br />
                 {example.meaning}
               </p>
             )}
           </div>
         ) : (
-          <p className="text-ink-faint">จำได้ไหมว่าอ่านว่าอะไร แปลว่าอะไร?</p>
+          <p className="text-ink-soft">จำได้ไหมว่าอ่านว่าอะไร แปลว่าอะไร?</p>
         )}
       </button>
 
-      <div className="mt-5 flex justify-center">{flipped && <SpeakButton text={card.hanzi} />}</div>
+      <div className="mt-3 flex min-h-[44px] justify-center">{flipped && <SpeakButton text={card.hanzi} />}</div>
 
-      <div className={cx("mt-4 grid grid-cols-2 gap-3 transition", !flipped && "pointer-events-none opacity-40")}>
-        <button onClick={() => grade(false)} className="btn border-2 border-bad bg-bad-tint py-4 text-bad">
+      <div className={cx("mt-4 grid grid-cols-2 gap-3 transition", !flipped && "opacity-50")}>
+        <button disabled={!flipped} onClick={() => grade(false)} className="btn border-2 border-bad bg-bad-tint py-4 text-bad disabled:opacity-100">
           <Icon name="refresh" size={20} /> ยังไม่จำ
         </button>
-        <button onClick={() => grade(true)} className="btn border-2 border-jade bg-jade-tint py-4 text-jade">
+        <button disabled={!flipped} onClick={() => grade(true)} className="btn border-2 border-jade bg-jade-tint py-4 text-jade disabled:opacity-100">
           <Icon name="check" size={20} strokeWidth={3} /> จำได้แล้ว
         </button>
       </div>

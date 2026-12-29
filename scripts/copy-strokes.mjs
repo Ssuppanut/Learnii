@@ -1,12 +1,14 @@
 // Copies stroke-order data for every character used in the app from the
 // hanzi-writer-data package into public/strokes/, so writing works offline
-// without the CDN. Runs automatically before `npm run dev` and `npm run build`.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+// without the CDN. Also writes lib/data/strokeCounts.ts (used for game pacing).
+// Runs automatically before `npm run dev` and `npm run build`.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("..", import.meta.url);
 const src = fileURLToPath(new URL("node_modules/hanzi-writer-data/", root));
 const out = fileURLToPath(new URL("public/strokes/", root));
+const countsFile = fileURLToPath(new URL("lib/data/strokeCounts.ts", root));
 
 if (!existsSync(src)) {
   console.warn("hanzi-writer-data not installed — stroke order will load from the CDN instead.");
@@ -14,8 +16,8 @@ if (!existsSync(src)) {
 }
 
 const chars = new Set();
-for (const f of readdirSync(fileURLToPath(new URL("lib/data/", root)))) {
-  for (const ch of readFileSync(fileURLToPath(new URL(`lib/data/${f}`, root)), "utf8")) {
+for (const f of ["hsk1.ts", "hsk2.ts", "sentences.ts"]) {
+  for (const ch of readFileSync(fileURLToPath(new URL(`lib/data/${f}`, root)), "utf8").split("`")[1]) {
     if (/[一-鿿]/.test(ch)) chars.add(ch);
   }
 }
@@ -23,15 +25,25 @@ for (const f of readdirSync(fileURLToPath(new URL("lib/data/", root)))) {
 for (const ch of "妈麻马骂吗") chars.add(ch);
 
 mkdirSync(out, { recursive: true });
-let copied = 0;
+const copied = [];
+const counts = [];
 const missing = [];
-for (const ch of chars) {
+for (const ch of [...chars].sort()) {
   const file = `${src}${ch}.json`;
   if (!existsSync(file)) {
     missing.push(ch);
     continue;
   }
-  copyFileSync(file, `${out}${ch.codePointAt(0).toString(16)}.json`);
-  copied++;
+  const name = `${ch.codePointAt(0).toString(16)}.json`;
+  copyFileSync(file, `${out}${name}`);
+  copied.push(name);
+  counts.push(ch + JSON.parse(readFileSync(file, "utf8")).medians.length);
 }
-console.log(`stroke data: ${copied} characters copied to public/strokes${missing.length ? `, missing: ${missing.join("")}` : ""}`);
+// The service worker reads this list to keep stroke data available offline.
+writeFileSync(`${out}index.json`, JSON.stringify(copied));
+
+const ts = `// สร้างอัตโนมัติโดย scripts/copy-strokes.mjs อย่าแก้เอง: จำนวนขีดของแต่ละตัวอักษร
+export const STROKE_COUNTS = \`${counts.join(" ")}\`;
+`;
+if (!existsSync(countsFile) || readFileSync(countsFile, "utf8") !== ts) writeFileSync(countsFile, ts);
+console.log(`stroke data: ${copied.length} characters copied to public/strokes${missing.length ? `, missing: ${missing.join("")}` : ""}`);

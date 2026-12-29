@@ -6,7 +6,7 @@ import { charDataLoader, loadHanziWriter, writerColors } from "@/lib/hanziWriter
 import { Icon } from "./icons";
 
 /** Animated stroke order for one character. */
-export function StrokeChar({ char, size = 120 }: { char: string; size?: number }) {
+export function StrokeChar({ char, size = 120, autoPlay }: { char: string; size?: number; autoPlay?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const writer = useRef<HanziWriter | null>(null);
   const [failed, setFailed] = useState(false);
@@ -30,24 +30,24 @@ export function StrokeChar({ char, size = 120 }: { char: string; size?: number }
         charDataLoader,
         onLoadCharDataError: () => !cancelled && setFailed(true),
       });
-      writer.current.animateCharacter();
+      if (autoPlay) writer.current.animateCharacter();
     });
     return () => {
       cancelled = true;
       writer.current = null;
     };
-  }, [char, size]);
+  }, [char, size, autoPlay]);
 
   return (
     <div className="flex flex-col items-center gap-1">
       <div
-        className="tianzige relative rounded-xl border border-line bg-surface"
+        className="mizige relative rounded-lg"
         style={{ width: size, height: size }}
         onClick={() => writer.current?.animateCharacter()}
       >
         <div ref={box} className="absolute inset-0" />
         {failed && (
-          <span className="absolute inset-0 flex items-center justify-center font-hanserif text-ink" style={{ fontSize: size * 0.7 }}>
+          <span lang="zh-CN" className="absolute inset-0 flex items-center justify-center font-hanserif text-ink" style={{ fontSize: size * 0.7 }}>
             {char}
           </span>
         )}
@@ -55,10 +55,11 @@ export function StrokeChar({ char, size = 120 }: { char: string; size?: number }
       <button
         type="button"
         onClick={() => writer.current?.animateCharacter()}
-        className="flex items-center gap-1 text-xs font-medium text-ink-soft"
+        className="flex min-h-[44px] items-center gap-1 px-3 text-sm font-medium text-ink-soft"
+        aria-label={`เล่นลำดับขีดของ ${char}`}
         disabled={failed}
       >
-        <Icon name="refresh" size={13} /> {failed ? "ต้องต่ออินเทอร์เน็ต" : "เล่นซ้ำ"}
+        <Icon name="play" size={14} /> {failed ? "ต้องต่ออินเทอร์เน็ต" : "ดูลำดับขีด"}
       </button>
     </div>
   );

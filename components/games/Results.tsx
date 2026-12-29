@@ -10,8 +10,8 @@ import { useState } from "react";
 import type { Word } from "@/lib/words";
 import type { GameResult } from "./types";
 
-export function Results({ game, result, onAgain, onSetup }: { game: GameMeta; result: GameResult; onAgain: () => void; onSetup: () => void }) {
-  const { state, todayXp, streak, toggleNotebook, inNotebook } = useStore();
+export function Results({ game, result, record, onAgain, onSetup }: { game: GameMeta; result: GameResult; record: boolean; onAgain: () => void; onSetup: () => void }) {
+  const { todayXp, streak, toggleNotebook, inNotebook } = useStore();
   const [open, setOpen] = useState<Word | null>(null);
   const pct = result.total ? Math.round((result.correct / result.total) * 100) : 0;
   const praise = pct >= 90 ? { zh: "太棒了！", th: "ยอดเยี่ยม!" } : pct >= 70 ? { zh: "很好！", th: "ดีมาก!" } : pct >= 40 ? { zh: "加油！", th: "สู้ ๆ นะ!" } : { zh: "再试试！", th: "ลองอีกครั้ง!" };
@@ -19,40 +19,48 @@ export function Results({ game, result, onAgain, onSetup }: { game: GameMeta; re
 
   return (
     <div className="flex min-h-dvh flex-col px-4 pb-8 pt-10">
-      <div className="animate-pop text-center">
-        <p className="font-han text-5xl font-bold text-brand">{praise.zh}</p>
+      <div className="text-center">
+        <p className="font-hanserif text-5xl font-bold text-brand" lang="zh-CN">
+          {praise.zh}
+        </p>
         <h1 className="mt-2 text-2xl font-bold">{praise.th}</h1>
         <p className="mt-1 text-ink-soft">{game.title}</p>
       </div>
 
-      <div className="mt-8 grid grid-cols-3 gap-2 text-center">
-        <div className="card p-3">
-          <p className="text-2xl font-bold text-jade">{pct}%</p>
-          <p className="text-xs text-ink-soft">
-            ถูก {result.correct}/{result.total}
-          </p>
+      <dl className="mt-8 flex items-end justify-center gap-8 text-center">
+        <div className="flex flex-col-reverse">
+          <dt className="text-xs text-ink-soft">ถูก {pct}%</dt>
+          <dd className="text-4xl font-bold">
+            {result.correct}
+            <span className="text-xl text-ink-soft">/{result.total}</span>
+          </dd>
         </div>
-        <div className="card p-3">
-          <p className="text-2xl font-bold text-gold">+{result.xp}</p>
-          <p className="text-xs text-ink-soft">XP · วันนี้ {todayXp}</p>
+        <div className="flex flex-col-reverse">
+          <dt className="text-xs text-ink-soft">XP · วันนี้ {todayXp}</dt>
+          <dd className="text-xl font-bold text-gold">+{result.xp}</dd>
         </div>
-        <div className="card p-3">
-          <p className="text-2xl font-bold text-brand">{streak}</p>
-          <p className="text-xs text-ink-soft">วันติดต่อกัน</p>
+        <div className="flex flex-col-reverse">
+          <dt className="text-xs text-ink-soft">วันติดต่อกัน</dt>
+          <dd className="text-xl font-bold">{streak}</dd>
         </div>
-      </div>
+      </dl>
       {result.note && <p className="mt-3 text-center text-sm text-ink-soft">{result.note}</p>}
-      {state.best[game.id] === result.score && result.score > 0 && (
-        <p className="mt-3 text-center text-sm font-semibold text-gold">🏆 สถิติใหม่! คะแนน {result.score}</p>
+      {record && (
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-sm font-semibold text-gold">
+          <Icon name="trophy" size={16} /> สถิติใหม่ คะแนน {result.score}
+        </p>
       )}
 
       {result.wrong.length > 0 && (
         <section className="mt-6">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-semibold">คำที่ควรทบทวน ({result.wrong.length})</h2>
+            <div>
+              <h2 className="font-semibold">คำที่ควรทบทวน ({result.wrong.length})</h2>
+              <p className="text-xs text-ink-soft">อยู่ในรายการทบทวนแล้ว จะกลับมาภายในพรุ่งนี้</p>
+            </div>
             {unsaved.length > 0 && (
-              <button onClick={() => unsaved.forEach((w) => toggleNotebook(w.hanzi))} className="flex items-center gap-1 text-sm font-medium text-brand">
-                <Icon name="plus" size={16} /> เก็บทั้งหมด
+              <button onClick={() => unsaved.forEach((w) => toggleNotebook(w.hanzi))} className="flex min-h-[44px] shrink-0 items-center gap-1 text-sm font-medium text-brand">
+                <Icon name="plus" size={16} /> เก็บลงสมุดคำ
               </button>
             )}
           </div>

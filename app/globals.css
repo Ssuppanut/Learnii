@@ -9,28 +9,32 @@
   --line: #e8ded0;
   --ink: #2a1f1b;
   --ink-soft: #6b5a52;
-  --ink-faint: #a3948a;
+  --ink-faint: #76685f;
 
-  --brand: #c8372d;
+  --brand: #c0332a;
   --brand-deep: #9e2620;
   --brand-tint: #fbe7e3;
-  --gold: #b9801f;
+  --gold: #87590c;
   --gold-tint: #faf0da;
-  --jade: #23805f;
+  --jade: #1c7152;
   --jade-tint: #e0f2ea;
   --sky: #2c68ad;
   --sky-tint: #e3eefa;
-  --bad: #c2410c;
+  --bad: #b53b0a;
   --bad-tint: #fde9dd;
 
-  /* Tone colours (pinyin + characters) */
-  --tone-1: #d23a2e;
-  --tone-2: #d98a00;
-  --tone-3: #1f8a52;
-  --tone-4: #2a62c9;
-  --tone-5: #8a7f78;
-
   color-scheme: light;
+}
+
+/* Tone colours (pinyin + characters). The storm game mixes light paper and a night sky in
+   both themes, so those parts pick their set with .on-paper / .on-night. All pass 4.5:1. */
+:root,
+.on-paper {
+  --tone-1: #c23127;
+  --tone-2: #945a00;
+  --tone-3: #187344;
+  --tone-4: #2a62c9;
+  --tone-5: #6f655f;
 }
 
 .dark {
@@ -40,7 +44,7 @@
   --line: #3a302b;
   --ink: #f4ece6;
   --ink-soft: #c2b2a8;
-  --ink-faint: #85766d;
+  --ink-faint: #a09086;
 
   --brand: #ef5b4f;
   --brand-deep: #ff8076;
@@ -54,13 +58,15 @@
   --bad: #ff8a4c;
   --bad-tint: #3a2216;
 
+  color-scheme: dark;
+}
+.dark,
+.on-night {
   --tone-1: #ff6b5e;
   --tone-2: #ffb43d;
   --tone-3: #4fd18a;
   --tone-4: #6ea0ff;
-  --tone-5: #a3968e;
-
-  color-scheme: dark;
+  --tone-5: #a89b93;
 }
 
 html,
@@ -74,6 +80,11 @@ body {
   overscroll-behavior-y: none;
 }
 
+:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 2px;
+}
+
 .font-han {
   font-feature-settings: "palt" 0;
 }
@@ -83,7 +94,7 @@ body {
     @apply rounded-2xl border border-line bg-surface;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center min-h-[44px] gap-2 rounded-xl px-4 py-3 font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:active:scale-100;
   }
   .btn-primary {
     @apply btn bg-brand text-white shadow-[0_3px_0_var(--brand-deep)] hover:brightness-105;
@@ -95,7 +106,7 @@ body {
     @apply btn border border-line bg-surface text-ink hover:bg-surface-2;
   }
   .chip {
-    @apply rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-soft transition;
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink-soft transition;
   }
   .chip-on {
     @apply border-brand bg-brand-tint text-brand;
@@ -109,6 +120,15 @@ body {
   .option-wrong {
     @apply border-bad bg-bad-tint text-bad shadow-[0_2px_0_var(--bad)] animate-shake;
   }
+}
+
+/* Practice-paper square: a cross plus dashed diagonals (米字格) */
+.mizige {
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cg stroke='%23c8372d' stroke-opacity='.32' stroke-dasharray='3 3' vector-effect='non-scaling-stroke'%3E%3Cpath d='M50 0V100M0 50H100' /%3E%3Cpath d='M0 0 100 100M100 0 0 100' stroke-opacity='.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  border: 1.5px solid var(--brand);
+  border: 1.5px solid color-mix(in srgb, var(--brand) 55%, transparent);
 }
 
 /* Rice-paper grid used behind characters (田字格) */
@@ -137,6 +157,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -175,3 +196,10 @@ body {
 .storm-particle { animation: storm-particle 0.6s ease-out forwards; }
 .storm-flash { animation: storm-flash 0.6s ease-out forwards; }
 .storm-float { animation: storm-float 3s ease-in-out infinite; }
+
+/* ---------- Tone lines ---------- */
+@keyframes tone-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.tone-draw { stroke-dasharray: 1; animation: tone-draw 0.6s ease-in-out; }

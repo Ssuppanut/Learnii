@@ -1,4 +1,6 @@
 // Pinyin helpers: tones, tone-marking, joining syllables and search normalisation.
+// Keep imports to lib/data only: scripts/check-data.mjs loads this file on its own.
+import { OTHER_READINGS } from "./data/readings";
 
 const MARKS: Record<string, [string, number]> = {};
 const TABLE: Record<string, string[]> = {
@@ -80,11 +82,19 @@ export function stripToneNumbers(text: string): string {
 }
 
 export const TONE_NAMES: Record<number, string> = {
-  1: "เสียง 1 (ระดับสูง)",
+  1: "เสียง 1 (สูงเรียบ)",
   2: "เสียง 2 (ขึ้น)",
-  3: "เสียง 3 (ลงแล้วขึ้น)",
-  4: "เสียง 4 (ลง)",
+  3: "เสียง 3 (ต่ำ)",
+  4: "เสียง 4 (ตก)",
   5: "เสียงเบา",
+};
+
+export const TONE_HINTS: Record<number, string> = {
+  1: "สูงและยาวเท่าเดิม",
+  2: "ไล่จากกลางขึ้นสูง",
+  3: "กดเสียงให้ต่ำ ปลายขึ้นเล็กน้อยเมื่อพูดคำเดียวหรืออยู่ท้ายประโยค",
+  4: "ตกจากสูงลงต่ำเร็ว ๆ",
+  5: "สั้นและเบา ไม่มีเส้นบนสระ",
 };
 
 /** Tailwind-friendly CSS variable per tone. */
@@ -92,33 +102,78 @@ export function toneColor(tone: number): string {
   return `var(--tone-${tone})`;
 }
 
+const OTHER = new Map<string, number[]>();
+for (const line of OTHER_READINGS.trim().split("\n")) {
+  const [word, index, tones] = line.split("|");
+  OTHER.set(`${word}:${index}`, tones.split(",").map(Number));
+}
+
 /**
- * Make wrong-but-plausible pinyin answers by changing tones of the real syllables.
- * Returns up to `count` unique variants, never equal to the real answer.
+ * Tones that must not be offered as "wrong" for syllable `i`, because people really say or
+ * write the word that way: 一/不 change tone, a 3rd tone rises before another 3rd tone, and
+ * some words have other readings. Neutral syllables return every tone: their full-tone form
+ * (xuéshēng for xuésheng) is what many dictionaries print.
  */
-export function toneVariants(syllables: string[], count: number): string[][] {
-  const bases = syllables.map((s) => stripTone(s.toLowerCase()));
-  const real = syllables.map((s) => s.toLowerCase()).join(" ");
-  const seen = new Set<string>([real]);
-  const out: string[][] = [];
-  // Syllables that can change tone (skip the "r" erhua suffix)
-  const changeable = bases.map((b, i) => (b === "r" ? -1 : i)).filter((i) => i >= 0);
-  let guard = 0;
-  while (out.length < count && guard++ < 200) {
-    const tones = syllables.map((s) => toneOf(s));
-    // change 1 syllable, sometimes 2
-    const n = Math.min(changeable.length, Math.random() < 0.35 ? 2 : 1);
-    const picks = [...changeable].sort(() => Math.random() - 0.5).slice(0, n);
-    for (const i of picks) {
-      const options = [1, 2, 3, 4].filter((t) => t !== tones[i]);
-      tones[i] = options[Math.floor(Math.random() * options.length)];
+export function acceptedTones(hanzi: string, syllables: string[], i: number): number[] {
+  const tone = toneOf(syllables[i]);
+  const char = [...hanzi][i];
+  if (tone === 5) return [1, 2, 3, 4, 5];
+  const ok = [tone, ...(OTHER.get(`${hanzi}:${i}`) ?? [])];
+  if (char === "一") ok.push(1, 2, 4);
+  if (char === "不") ok.push(2, 4, 5);
+  if (tone === 3 && i + 1 < syllables.length && toneOf(syllables[i + 1]) === 3) ok.push(2);
+  return ok;
+}
+
+/** Every reading that is wrong in one syllable, then every one that is wrong in two. */
+export function allToneVariants(hanzi: string, syllables: string[]): { one: string[][]; two: string[][] } {
+  const real = syllables.map((s) => s.toLowerCase());
+  const wrong = real.map((s, i) => {
+    const ok = acceptedTones(hanzi, syllables, i);
+    return [1, 2, 3, 4].filter((t) => !ok.includes(t)).map((t) => applyTone(stripTone(s), t));
+  });
+  const swap = (base: string[], i: number, s: string) => base.map((x, k) => (k === i ? s : x));
+  const one: string[][] = [];
+  const two: string[][] = [];
+  wrong.forEach((list, i) => {
+    for (const a of list) {
+      one.push(swap(real, i, a));
+      for (let j = i + 1; j < wrong.length; j++) for (const b of wrong[j]) two.push(swap(swap(real, i, a), j, b));
     }
-    const variant = bases.map((b, i) => applyTone(b, tones[i]));
-    const key = variant.join(" ");
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(variant);
+  });
+  return { one, two };
+}
+
+/** Particles (吗, 的) and 一 have too few tones that are really wrong to make a question. */
+export function canQuizTone(hanzi: string, syllables: string[]): boolean {
+  return allToneVariants(hanzi, syllables).one.length >= 2;
+}
+
+/** Up to `count` wrong-but-plausible readings, mostly one syllable off. */
+export function toneVariants(hanzi: string, syllables: string[], count: number): string[][] {
+  const mix = (list: string[][]) => [...list].sort(() => Math.random() - 0.5);
+  const { one, two } = allToneVariants(hanzi, syllables);
+  const singles = mix(one);
+  const doubles = mix(two);
+  const out = singles.splice(0, doubles.length ? count - 1 : count);
+  return [...out, ...mix([...singles, ...doubles])].slice(0, count);
+}
+
+/** Why the word sounds different from its characters in a textbook, in Thai. Null when it doesn't. */
+export function toneNote(hanzi: string, syllables: string[]): string | null {
+  const chars = [...hanzi];
+  const notes: string[] = [];
+  chars.forEach((c, i) => {
+    const t = toneOf(syllables[i] ?? "");
+    if (c === "一" && (chars.length === 1 || t !== 1))
+      notes.push("一 อ่านเดี่ยว ๆ ว่า yī แต่เปลี่ยนเป็น yí หน้าเสียง 4 และ yì หน้าเสียง 1, 2, 3 ตำราหลายเล่มเขียน yī ทุกที่ ซึ่งไม่ผิด");
+    if (c === "不" && (chars.length === 1 || t === 2))
+      notes.push("不 ปกติอ่าน bù แต่เปลี่ยนเป็น bú เมื่ออยู่หน้าเสียง 4 ตำราหลายเล่มเขียน bù ทุกที่ ซึ่งไม่ผิด");
+    if (t === 3 && toneOf(syllables[i + 1] ?? "") === 3) {
+      const said = joinSyllables(syllables.map((s, k) => (k === i ? applyTone(stripTone(s), 2) : s)));
+      notes.push(`เสียง 3 ติดกันสองพยางค์ พยางค์แรกพูดเป็นเสียง 2 จึงเขียน ${joinSyllables(syllables)} แต่พูดว่า ${said}`);
     }
-  }
-  return out;
+  });
+  if (hanzi === "喂") notes.push("ตอนรับโทรศัพท์ คนจีนมักออกเสียงเป็น wéi");
+  return notes.length ? notes.join(" · ") : null;
 }

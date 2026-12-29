@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { matchRounds } from "@/lib/games";
 import { playCorrect, playWrong } from "@/lib/sound";
 import { speak } from "@/lib/speech";
 import { useStore } from "@/lib/store";
@@ -13,10 +14,7 @@ const PER_ROUND = 5;
 
 export function MatchGame({ words, count, onProgress, onFinish }: GameProps) {
   const { state, answer } = useStore();
-  const rounds = useMemo(() => {
-    const n = Math.max(1, Math.min(count, Math.floor(words.length / PER_ROUND)));
-    return Array.from({ length: n }, (_, r) => words.slice(r * PER_ROUND, r * PER_ROUND + PER_ROUND));
-  }, [words, count]);
+  const rounds = useMemo(() => matchRounds(words, count, PER_ROUND), [words, count]);
   const totalPairs = rounds.reduce((a, r) => a + r.length, 0);
 
   const [round, setRound] = useState(0);
@@ -121,11 +119,11 @@ export function MatchGame({ words, count, onProgress, onFinish }: GameProps) {
           รอบ {round + 1}/{rounds.length}
         </span>
         <span className="flex items-center gap-1 tabular-nums">
-          ⏱ {m}:{s}
+          <Icon name="clock" size={16} /> {m}:{s}
         </span>
       </div>
       <p className="mt-1 text-center text-sm text-ink-soft">แตะคำจีน แล้วแตะความหมายที่ตรงกัน</p>
-      <div key={round} className="animate-pop mt-4 grid grid-cols-2 gap-3">
+      <div key={round} className="mt-4 grid grid-cols-2 gap-3">
         <div className="grid gap-3">{leftCol.map((w) => tile(w, "l"))}</div>
         <div className="grid gap-3">{rightCol.map((w) => tile(w, "r"))}</div>
       </div>

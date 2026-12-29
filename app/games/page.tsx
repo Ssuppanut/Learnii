@@ -1,23 +1,31 @@
 "use client";
 
-import { GameCard } from "@/components/GameCard";
+import { GameRow } from "@/components/GameCard";
 import { StormBanner } from "@/components/games/storm/StormBanner";
 import { PageHeader } from "@/components/PageHeader";
-import { GAMES } from "@/lib/games";
+import { GAMES, SKILLS, bestOf } from "@/lib/games";
 import { useStore } from "@/lib/store";
 
 export default function GamesPage() {
   const { state } = useStore();
   return (
-    <div>
-      <PageHeader title="เกมฝึกคำศัพท์" zh="游戏" />
-      <p className="-mt-1 px-4 text-sm text-ink-soft">เลือกเกม แล้วเลือกชุดคำ (HSK 1, HSK 2, สมุดคำ หรือคำที่ต้องทบทวน)</p>
-      <div className="mt-4 px-4">
-        <StormBanner best={state.best.storm} />
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-3 px-4">
-        {GAMES.filter((g) => !g.standalone).map((g) => (
-          <GameCard key={g.id} game={g} best={state.best[g.id]} />
+    <div className="pb-6">
+      <PageHeader title="เกมฝึกคำศัพท์" />
+      <div className="space-y-7 px-4">
+        {SKILLS.map((s) => (
+          <section key={s.id}>
+            <h2 className="border-b border-line pb-2 font-bold">{s.title}</h2>
+            {s.id === "write" && (
+              <div className="mt-3">
+                <StormBanner best={bestOf("storm", state)} />
+              </div>
+            )}
+            <ul className="mt-1 divide-y divide-line">
+              {GAMES.filter((g) => !g.standalone && g.skill === s.id).map((g) => (
+                <GameRow key={g.id} game={g} best={bestOf(g.id, state)} />
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
     </div>

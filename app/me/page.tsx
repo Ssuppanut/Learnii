@@ -1,11 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
-import { TONE_NAMES } from "@/lib/pinyin";
-import { speak } from "@/lib/speech";
+import { SpeakButton } from "@/components/SpeakButton";
+import { ToneLine } from "@/components/ToneLine";
+import { TONE_HINTS, TONE_NAMES } from "@/lib/pinyin";
+import { VOICE_HELP } from "@/components/VoiceNotice";
+import { useVoiceStatus } from "@/lib/speech";
 import { MASTERED_BOX, useStore, type Settings } from "@/lib/store";
 import { cx, todayKey } from "@/lib/utils";
+
+/** Bar area height in px. */
+const CHART_H = 96;
 
 const TONE_DEMO = [
   { t: 1, py: "mā", zh: "妈", th: "แม่" },
@@ -22,7 +29,7 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; o
         <span className="block font-medium">{label}</span>
         {hint && <span className="text-xs text-ink-soft">{hint}</span>}
       </span>
-      <span className={cx("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-jade" : "bg-line")}>
+      <span className={cx("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-jade" : "bg-ink-faint")}>
         <span className={cx("absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all", on ? "left-6" : "left-1")} />
       </span>
     </button>
@@ -30,8 +37,9 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; o
 }
 
 export default function MePage() {
-  const { state, streak, updateSettings, resetAll } = useStore();
+  const { state, streak, teachFirst, updateSettings, resetAll } = useStore();
   const s = state.settings;
+  const voice = useVoiceStatus();
   const set = (patch: Partial<Settings>) => updateSettings(patch);
 
   const learned = Object.keys(state.words).length;
@@ -49,24 +57,21 @@ export default function MePage() {
 
   return (
     <div className="pb-6">
-      <PageHeader title="ความคืบหน้าของฉัน" zh="我的" />
+      <PageHeader title="ความคืบหน้าของฉัน" />
 
-      <section className="grid grid-cols-2 gap-3 px-4">
+      <dl className="grid grid-cols-2 gap-x-6 px-4">
         {[
-          { icon: "flame", val: streak, label: "วันติดต่อกัน", c: "text-brand" },
-          { icon: "bolt", val: state.xp, label: "XP ทั้งหมด", c: "text-gold" },
-          { icon: "book", val: learned, label: "คำที่เคยฝึก", c: "text-sky" },
-          { icon: "check", val: mastered, label: "คำที่จำได้แล้ว", c: "text-jade" },
+          { val: mastered, label: "คำที่จำได้แล้ว" },
+          { val: learned, label: "คำที่เคยฝึก" },
+          { val: streak, label: "วันติดต่อกัน" },
+          { val: state.xp, label: "XP ทั้งหมด" },
         ].map((x) => (
-          <div key={x.label} className="card flex items-center gap-3 p-3">
-            <Icon name={x.icon} className={x.c} size={26} />
-            <div>
-              <p className="text-xl font-bold leading-tight">{x.val}</p>
-              <p className="text-xs text-ink-soft">{x.label}</p>
-            </div>
+          <div key={x.label} className="flex items-baseline justify-between border-b border-line py-2">
+            <dt className="text-sm text-ink-soft">{x.label}</dt>
+            <dd className="text-2xl font-bold">{x.val}</dd>
           </div>
         ))}
-      </section>
+      </dl>
 
       <section className="card mx-4 mt-4 p-4">
         <div className="flex items-center justify-between text-sm">
@@ -75,40 +80,47 @@ export default function MePage() {
             ตอบถูก {acc}% · เล่น {state.gamesPlayed} รอบ
           </span>
         </div>
-        <div className="mt-4 flex h-32 items-end gap-2">
+        <div className="relative mt-4 grid h-36 grid-cols-7 gap-2">
           {days.map((d) => (
-            <div key={d.key} className="flex flex-1 flex-col items-center gap-1">
-              <span className="text-[10px] text-ink-faint">{d.xp || ""}</span>
-              <div className="flex w-full flex-1 items-end">
+            <div key={d.key} className="flex flex-col items-center">
+              <span className="h-4 text-xs leading-4 text-ink-soft">{d.xp || ""}</span>
+              <div className="flex w-full items-end" style={{ height: CHART_H }}>
                 <div
-                  className={cx("w-full rounded-t-md", d.xp >= s.dailyGoal ? "bg-jade" : d.xp > 0 ? "bg-brand" : "bg-surface-2")}
-                  style={{ height: `${Math.max(4, (d.xp / maxXp) * 100)}%` }}
+                  className={cx("w-full rounded-t", d.xp >= s.dailyGoal ? "bg-jade" : d.xp > 0 ? "bg-brand" : "bg-line")}
+                  style={{ height: d.xp > 0 ? Math.max(4, (d.xp / maxXp) * CHART_H) : 2 }}
                   title={`${d.xp} XP`}
                 />
               </div>
-              <span className={cx("text-xs", d.key === todayKey() ? "font-bold text-ink" : "text-ink-soft")}>{d.label}</span>
+              <span className={cx("mt-1 text-xs", d.key === todayKey() ? "font-bold text-ink" : "text-ink-soft")}>{d.label}</span>
             </div>
           ))}
+          {/* Goal line */}
+          <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink-faint" style={{ top: 16 + CHART_H * (1 - s.dailyGoal / maxXp) }} />
         </div>
-        <p className="mt-2 text-xs text-ink-faint">แท่งสีเขียว = ทำครบเป้าหมาย {s.dailyGoal} XP</p>
+        <p className="mt-2 text-xs text-ink-soft">เส้นประคือเป้าหมาย {s.dailyGoal} XP แท่งสีเขียวคือวันที่ทำครบ</p>
       </section>
 
       <section className="mx-4 mt-6">
-        <h2 className="mb-2 font-semibold">เสียงวรรณยุกต์ 4+1 เสียง</h2>
-        <div className="card grid grid-cols-5 divide-x divide-line overflow-hidden">
+        <h2 className="font-semibold">วรรณยุกต์จีน</h2>
+        <p className="text-sm text-ink-soft">คำว่า ma เปลี่ยนความหมายตามเสียงสูงต่ำ เส้นคือระดับเสียงจากต้นถึงท้ายพยางค์ แตะเพื่อฟัง</p>
+        <ul className="mt-2 divide-y divide-line">
           {TONE_DEMO.map((d) => (
-            <button key={d.t} onClick={() => speak(d.zh, s.rate)} className="flex flex-col items-center gap-0.5 py-3 hover:bg-surface-2" title={TONE_NAMES[d.t]}>
-              <span className="font-han text-2xl" style={{ color: `var(--tone-${d.t})` }}>
-                {d.zh}
-              </span>
-              <span className="text-sm font-semibold" style={{ color: `var(--tone-${d.t})` }}>
+            <li key={d.t} className="flex items-center gap-3 py-1.5">
+              <ToneLine tone={d.t} width={48} />
+              <span className="w-10 text-lg font-semibold" style={{ color: `var(--tone-${d.t})` }}>
                 {d.py}
               </span>
-              <span className="text-[10px] text-ink-faint">{d.t === 5 ? "เบา" : `เสียง ${d.t}`}</span>
-            </button>
+              <span className="font-han text-2xl" lang="zh-CN">
+                {d.zh}
+              </span>
+              <span className="min-w-0 flex-1 text-sm leading-snug">
+                {TONE_NAMES[d.t]} · {d.th}
+                <span className="block text-xs text-ink-soft">{TONE_HINTS[d.t]}</span>
+              </span>
+              <SpeakButton text={d.zh} size="sm" label={`ฟัง ${d.py}`} />
+            </li>
           ))}
-        </div>
-        <p className="mt-1 text-xs text-ink-faint">แตะเพื่อฟังความต่างของแต่ละเสียง</p>
+        </ul>
       </section>
 
       <section className="mx-4 mt-6">
@@ -116,14 +128,13 @@ export default function MePage() {
         <div className="card divide-y divide-line">
           <Toggle label="แสดงพินอิน" hint="แสดงพินอินเหนือตัวอักษรจีน" on={s.showPinyin} onChange={(v) => set({ showPinyin: v })} />
           <Toggle label="สีตามวรรณยุกต์" hint="แต่ละเสียงมีสีต่างกัน ช่วยจำเสียง" on={s.toneColors} onChange={(v) => set({ toneColors: v })} />
+          <Toggle label="สอนคำใหม่ก่อนถาม" hint="ในเกมคำศัพท์ รอบละไม่เกิน 5 คำใหม่" on={teachFirst} onChange={(v) => set({ teachFirst: v })} />
           <Toggle label="เสียงประกอบเกม" on={s.sound} onChange={(v) => set({ sound: v })} />
 
           <div className="px-4 py-3">
             <div className="flex items-center justify-between">
               <span className="font-medium">ความเร็วเสียงอ่าน</span>
-              <button onClick={() => speak("你好，我在学习汉语。", s.rate)} className="flex items-center gap-1 text-sm font-medium text-brand">
-                <Icon name="volume" size={16} /> ทดลองฟัง
-              </button>
+              <SpeakButton text="你好，我在学习汉语。" size="sm" label="ทดลองฟัง" />
             </div>
             <div className="mt-2 flex gap-2">
               {[
@@ -136,6 +147,7 @@ export default function MePage() {
                 </button>
               ))}
             </div>
+            {voice === "none" && <p className="mt-2 text-sm text-ink-soft">เครื่องนี้ไม่มีเสียงภาษาจีน {VOICE_HELP}</p>}
           </div>
 
           <div className="px-4 py-3">
@@ -170,6 +182,9 @@ export default function MePage() {
 
       <section className="mx-4 mt-6">
         <div className="card p-4">
+          <Link href="/start" className="mb-2 flex min-h-[44px] items-center justify-between font-medium">
+            เรียนบทแรกอีกครั้ง <Icon name="right" size={18} className="text-ink-faint" />
+          </Link>
           <p className="text-sm text-ink-soft">
             ความคืบหน้าทั้งหมดถูกเก็บไว้ในเครื่องนี้เท่านั้น ไม่มีการส่งข้อมูลออกไป
           </p>
@@ -177,7 +192,7 @@ export default function MePage() {
             onClick={() => {
               if (confirm("ลบความคืบหน้า สถิติ และสมุดคำทั้งหมด? (การตั้งค่าจะยังอยู่)")) resetAll();
             }}
-            className="mt-4 flex items-center gap-2 text-sm font-medium text-bad"
+            className="mt-2 flex min-h-[44px] items-center gap-2 text-sm font-medium text-bad"
           >
             <Icon name="trash" size={16} /> เริ่มใหม่ทั้งหมด
           </button>

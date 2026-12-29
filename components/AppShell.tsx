@@ -3,14 +3,16 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BottomNav } from "./BottomNav";
+import { VoiceNotice } from "./VoiceNotice";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const playing = /^\/games\/[^/]+/.test(path);
+  const fullScreen = /^\/games\/[^/]+/.test(path) || path === "/start";
   return (
     <>
-      <main className={playing ? "mx-auto min-h-dvh max-w-lg" : "mx-auto min-h-dvh max-w-lg pb-24"}>{children}</main>
-      {!playing && <BottomNav />}
+      <main className={fullScreen ? "mx-auto min-h-dvh max-w-lg" : "mx-auto min-h-dvh max-w-lg pb-24"}>{children}</main>
+      {!fullScreen && <BottomNav />}
+      <VoiceNotice />
     </>
   );
 }

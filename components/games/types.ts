@@ -6,9 +6,11 @@ export interface GameResult {
   xp: number;
   /** Used for the personal best on this game. */
   score: number;
-  /** Words the player got wrong, for the review list. */
+  /** Words the player got wrong. All of them are already in the review list. */
   wrong: Word[];
   note?: string;
+  /** False when nothing was really played (quit at once, only looked at answers): no streak, no round. */
+  active?: boolean;
 }
 
 export interface GameProps {

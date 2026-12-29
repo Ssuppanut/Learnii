@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type HanziWriter from "hanzi-writer";
-import { charDataLoader, loadHanziWriter, writerColors } from "@/lib/hanziWriter";
 import { toneOf } from "@/lib/pinyin";
 import { playCorrect, playWrong } from "@/lib/sound";
 import { speak } from "@/lib/speech";
 import { useStore } from "@/lib/store";
+import { strokeCount } from "@/lib/strokes";
 import { cx } from "@/lib/utils";
 import type { Word } from "@/lib/words";
+import { CharPad, type Guide, type PadHandle } from "../CharPad";
 import { Icon } from "../icons";
+import { SpeakButton } from "../SpeakButton";
 import { Feedback } from "./Feedback";
 import type { GameProps } from "./types";
 
@@ -36,31 +37,43 @@ function targetsFrom(words: Word[], n: number): Target[] {
   return out;
 }
 
+const STEPS: { guide: Guide; label: string; hint: string }[] = [
+  { guide: "full", label: "ลอกตาม", hint: "เขียนทับเส้นจางทีละขีด" },
+  { guide: "flash", label: "ดูแล้วจำ", hint: "เส้นจะหายไปในอีกครู่ จำให้ได้แล้วเขียน" },
+  { guide: "none", label: "เขียนเอง", hint: "เขียนจากความจำ ครั้งนี้ครั้งเดียวที่นับผล" },
+];
+const RECALL = 2;
+/** Written correctly this many times before: go straight to writing from memory. */
+const KNOWN_AFTER = 3;
+
 const SIZE = 280;
 
 export function WritingGame({ words, count, onProgress, onFinish }: GameProps) {
-  const { state, answer } = useStore();
+  const { state, answer, wroteChar } = useStore();
   const targets = useMemo(() => targetsFrom(words, count), [words, count]);
   const total = targets.length;
+  const firstStep = (t?: Target) => (t && (state.chars[t.char] ?? 0) >= KNOWN_AFTER ? RECALL : 0);
   const [i, setI] = useState(0);
-  const [outline, setOutline] = useState(true);
+  const [step, setStep] = useState(() => firstStep(targets[0]));
   const [mistakes, setMistakes] = useState(0);
-  const [result, setResult] = useState<"ok" | "bad" | null>(null);
+  const [result, setResult] = useState<"ok" | "helped" | "bad" | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const writer = useRef<HanziWriter | null>(null);
+  const pad = useRef<PadHandle>(null);
   const stats = useRef({ correct: 0, xp: 0, wrong: [] as Word[] });
+  const timer = useRef(0);
 
   const t = targets[i];
+  const allowed = t ? Math.max(2, Math.round(strokeCount(t.char) / 4)) : 2;
   useEffect(() => onProgress(0, total), [onProgress, total]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const finishChar = useCallback(
-    (ok: boolean) => {
+    (r: "ok" | "helped" | "bad") => {
       if (!t) return;
-      setResult(ok ? "ok" : "bad");
+      setResult(r);
       onProgress(i + 1, total);
-      if (t.word.hanzi.length === 1) answer(t.word.hanzi, ok);
-      if (ok) {
+      answer(t.word.hanzi, r === "ok");
+      if (r === "ok") {
         stats.current.correct++;
         stats.current.xp += 12;
         playCorrect(state.settings.sound);
@@ -68,146 +81,132 @@ export function WritingGame({ words, count, onProgress, onFinish }: GameProps) {
         if (!stats.current.wrong.includes(t.word)) stats.current.wrong.push(t.word);
         playWrong(state.settings.sound);
       }
-      speak(t.char, state.settings.rate);
+      // Whole word, because one character can have several readings (觉 in 睡觉 and 觉得).
+      speak(t.word.hanzi, state.settings.rate);
     },
     [t, i, total, onProgress, answer, state.settings.sound, state.settings.rate]
   );
 
-  // Create the writing quiz for the current character.
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !t) return;
-    let cancelled = false;
-    el.innerHTML = "";
-    setMistakes(0);
-    setResult(null);
-    setLoadError(false);
-    loadHanziWriter().then((HW) => {
-      if (cancelled) return;
-      const w = HW.create(el, t.char, {
-        width: SIZE,
-        height: SIZE,
-        padding: 12,
-        showCharacter: false,
-        showOutline: outline,
-        showHintAfterMisses: 3,
-        highlightOnComplete: true,
-        drawingWidth: 22,
-        ...writerColors(),
-        charDataLoader,
-        onLoadCharDataError: () => !cancelled && setLoadError(true),
-      });
-      writer.current = w;
-      w.quiz({
-        onMistake: (s) => setMistakes(s.totalMistakes),
-        onComplete: ({ totalMistakes }) => {
-          if (cancelled) return;
-          setMistakes(totalMistakes);
-          finishChar(totalMistakes <= 3);
-        },
-      });
-    });
-    return () => {
-      cancelled = true;
-      writer.current?.cancelQuiz();
-      writer.current = null;
-    };
-    // outline is applied live below, so it is not a dependency here
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, t]);
-
-  useEffect(() => {
-    if (!writer.current) return;
-    if (outline) writer.current.showOutline();
-    else writer.current.hideOutline();
-  }, [outline]);
-
-  const giveUp = () => {
-    if (!writer.current || result) return;
-    writer.current.cancelQuiz();
-    writer.current.showCharacter();
-    void writer.current.animateCharacter();
-    finishChar(false);
+  const onDone = (r: { mistakes: number; helped: boolean }) => {
+    setMistakes(r.mistakes);
+    if (r.mistakes <= allowed) wroteChar(t.char);
+    if (step < RECALL) {
+      playCorrect(state.settings.sound);
+      timer.current = window.setTimeout(() => {
+        setMistakes(0);
+        setStep(step + 1);
+      }, 700);
+    } else finishChar(r.mistakes > allowed ? "bad" : r.helped ? "helped" : "ok");
   };
 
-  const next = useCallback(() => {
+  const next = () => {
     if (i + 1 >= total) {
       const s = stats.current;
-      onFinish({ correct: s.correct, total, xp: s.xp, score: s.correct * 10, wrong: s.wrong, note: "เขียนผิดไม่เกิน 3 ขีดถือว่าผ่าน" });
+      onFinish({ correct: s.correct, total, xp: s.xp, score: s.correct * 10, wrong: s.wrong, active: s.correct > 0, note: "นับเฉพาะตัวที่เขียนเองได้โดยไม่ดูเส้นนำ" });
       return;
     }
     setI(i + 1);
-  }, [i, total, onFinish]);
+    setStep(firstStep(targets[i + 1]));
+    setMistakes(0);
+    setResult(null);
+    setLoadError(false);
+  };
 
   if (!t) return null;
   const tone = toneOf(t.syllable);
+  const hidden = step === RECALL && !result;
 
   return (
-    <div className="px-4 pb-52 pt-2">
-      <div key={i} className="animate-pop text-center">
+    <div className="px-4 pb-56 pt-2">
+      <ol className="grid grid-cols-3 gap-2 text-center text-xs font-medium">
+        {STEPS.map((s, n) => (
+          <li key={s.label} aria-current={n === step ? "step" : undefined} className={cx("border-t-[3px] pt-1.5", n === step ? "border-brand font-semibold text-ink" : n < step ? "border-jade text-ink-soft" : "border-line text-ink-soft")}>
+            {s.label}
+          </li>
+        ))}
+      </ol>
+      <div key={`${i}-${step}`} className="mt-4 text-center">
         <p className="text-3xl font-semibold" style={{ color: `var(--tone-${tone})` }}>
           {t.syllable}
         </p>
         <p className="mt-1 text-ink-soft">
-          {t.word.hanzi.length > 1 ? (
+          {t.word.hanzi.length > 1 && (
             <>
               ใน{" "}
               <span className="font-han text-lg text-ink" lang="zh-CN">
-                {t.word.hanzi.split("").map((c, n) => (n === t.index ? <span key={n} className="text-brand">＿</span> : <span key={n}>{c}</span>))}
+                {t.word.hanzi.split("").map((c, n) => (
+                  <span key={n} className={n === t.index ? "text-brand" : undefined}>
+                    {n === t.index && hidden ? "＿" : c}
+                  </span>
+                ))}
               </span>{" "}
-              ({t.word.pinyin}) · {t.word.meaning}
+              ({t.word.pinyin}) ·{" "}
             </>
-          ) : (
-            t.word.meaning
           )}
+          {t.word.meaning}
         </p>
       </div>
 
-      <div className="mt-5 flex justify-center">
-        <div className="tianzige relative rounded-2xl border-2 border-line bg-surface" style={{ width: SIZE, height: SIZE, touchAction: "none" }}>
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage: "linear-gradient(45deg, transparent calc(50% - .5px), var(--line) 50%, transparent calc(50% + .5px)), linear-gradient(-45deg, transparent calc(50% - .5px), var(--line) 50%, transparent calc(50% + .5px))",
-              opacity: 0.6,
-            }}
-          />
-          <div ref={box} className="absolute inset-0" />
-          {loadError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-ink-soft">
-              <span className="font-hanserif text-7xl text-ink">{t.char}</span>
-              ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อโหลดข้อมูลลำดับขีด
-            </div>
-          )}
-        </div>
+      <div className="mt-4 flex justify-center">
+        <CharPad key={`${i}-${step}`} ref={pad} char={t.char} size={SIZE} guide={STEPS[step].guide} demo={step === 0} onMistake={setMistakes} onDone={onDone} onLoadError={() => setLoadError(true)} />
       </div>
-
-      <div className="mt-3 flex items-center justify-center gap-4 text-sm">
-        <span className={cx("font-medium", mistakes > 3 ? "text-bad" : "text-ink-soft")}>เขียนผิด {mistakes} ขีด</span>
-        <button onClick={() => speak(t.char, state.settings.rate)} className="flex items-center gap-1 font-medium text-brand">
-          <Icon name="volume" size={16} /> ฟัง
-        </button>
+      <div className="mt-1 flex items-center justify-center gap-2 text-sm text-ink-soft">
+        <span className={cx(mistakes > allowed && "font-semibold text-bad")}>{mistakes > 0 ? `เขียนผิด ${mistakes} ครั้ง (ผ่านได้ไม่เกิน ${allowed})` : STEPS[step].hint}</span>
+        <SpeakButton text={t.word.hanzi} size="sm" />
       </div>
 
       {!result && (
         <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper">
           <div className="mx-auto grid max-w-lg grid-cols-2 gap-2 px-4 py-3">
-            <button onClick={() => setOutline((o) => !o)} className={cx("btn-ghost", outline && "border-sky text-sky")}>
-              <Icon name="eye" size={20} /> {outline ? "ซ่อนเส้นนำ" : "แสดงเส้นนำ"}
-            </button>
-            <button onClick={loadError ? () => finishChar(false) : giveUp} className="btn-ghost">
-              <Icon name="skip" size={20} /> ดูเฉลย
-            </button>
+            {loadError ? (
+              <button
+                onClick={() => {
+                  onProgress(i + 1, total);
+                  next();
+                }}
+                className="btn-ghost col-span-2"
+              >
+                <Icon name="skip" size={20} /> ข้ามตัวนี้
+              </button>
+            ) : step < RECALL ? (
+              <button
+                onClick={() => {
+                  window.clearTimeout(timer.current);
+                  setMistakes(0);
+                  setStep(RECALL);
+                }}
+                className="btn-ghost col-span-2"
+              >
+                <Icon name="skip" size={20} /> จำได้แล้ว ข้ามไปเขียนเอง
+              </button>
+            ) : (
+              <>
+                <button onClick={() => pad.current?.help()} className="btn-ghost">
+                  <Icon name="bulb" size={20} /> ขอเส้นนำ
+                </button>
+                <button
+                  onClick={() => {
+                    pad.current?.showAnswer();
+                    finishChar("bad");
+                  }}
+                  className="btn-ghost"
+                >
+                  <Icon name="skip" size={20} /> ดูเฉลย
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {result && (
-        <Feedback correct={result === "ok"} onNext={next} nextLabel={i + 1 >= total ? "ดูผลลัพธ์" : "ต่อไป"}>
+        <Feedback correct={result === "ok"} title={result === "helped" ? "เขียนครบแล้ว แต่ใช้เส้นนำ" : undefined} onNext={next} nextLabel={i + 1 >= total ? "ดูผลลัพธ์" : "ต่อไป"}>
           <span className="flex items-center gap-2">
-            <span className="font-han text-2xl">{t.char}</span>
+            <span className="font-han text-2xl" lang="zh-CN">
+              {t.char}
+            </span>
             <span style={{ color: `var(--tone-${tone})` }}>{t.syllable}</span>
-            {result === "ok" && mistakes === 0 && <span className="text-sm text-jade">เขียนถูกทุกขีด!</span>}
+            <span className="text-sm text-ink-soft">{result === "ok" ? (mistakes === 0 ? "เขียนถูกทุกขีด" : "ผ่าน") : "จะกลับมาให้ทบทวนอีกครั้ง"}</span>
           </span>
         </Feedback>
       )}

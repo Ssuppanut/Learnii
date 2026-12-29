@@ -25,7 +25,7 @@ export default function NotebookPage() {
 
   return (
     <div>
-      <PageHeader title="สมุดคำ" zh="生词本" />
+      <PageHeader title="สมุดคำ" />
       <div className="flex gap-2 px-4">
         <button onClick={() => setTab("saved")} className={cx("chip", tab === "saved" && "chip-on")}>
           คำที่บันทึก ({saved.length})
@@ -54,11 +54,11 @@ export default function NotebookPage() {
 
       {list.length === 0 ? (
         <div className="px-6 py-16 text-center">
-          <p className="font-han text-5xl text-ink-faint">{tab === "saved" ? "空" : "好"}</p>
+          <Icon name={tab === "saved" ? "bookmark" : "check"} size={44} className="mx-auto text-ink-faint" />
           {tab === "saved" ? (
             <>
               <p className="mt-4 font-semibold">ยังไม่มีคำในสมุด</p>
-              <p className="mt-1 text-sm text-ink-soft">แตะไอคอน 🔖 ในพจนานุกรมหรือหลังจบเกม เพื่อเก็บคำที่อยากทบทวน</p>
+              <p className="mt-1 text-sm text-ink-soft">แตะ <Icon name="bookmark" size={18} className="inline align-text-bottom text-ink" /> ข้างคำในพจนานุกรมหรือหลังจบเกม เพื่อเก็บคำที่อยากฝึก</p>
               <Link href="/dictionary" className="btn-ghost mt-5 text-sm">
                 ไปที่พจนานุกรม
               </Link>
@@ -66,7 +66,7 @@ export default function NotebookPage() {
           ) : (
             <>
               <p className="mt-4 font-semibold">ไม่มีคำที่ต้องทบทวนตอนนี้</p>
-              <p className="mt-1 text-sm text-ink-soft">คำที่ตอบผิดหรือถึงรอบทบทวนจะมาแสดงที่นี่</p>
+              <p className="mt-1 text-sm text-ink-soft">คำที่ถึงรอบทบทวนจะขึ้นที่นี่ คำที่ตอบผิดจะกลับมาภายในหนึ่งวัน</p>
             </>
           )}
         </div>
